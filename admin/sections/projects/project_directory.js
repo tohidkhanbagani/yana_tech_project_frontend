@@ -331,12 +331,22 @@ function renderAdminProjectsTable() {
         const prog = p.progress && p.progress !== "N/A" ? p.progress : "0%";
         const budgetVal = p.budget || 0;
         const clientCostVal = p.client_cost || 0;
+        const pTypeRaw = (p.project_type || "Engineering").trim();
+        const pTypeLower = pTypeRaw.toLowerCase();
+        const typeBadgeHtml = pTypeLower === "both"
+          ? `<span class="px-1.5 py-0.2 rounded text-[8px] font-black uppercase bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">Both</span>`
+          : (pTypeLower === "content" || pTypeLower === "social media")
+          ? `<span class="px-1.5 py-0.2 rounded text-[8px] font-black uppercase bg-purple-50 text-purple-700 border border-purple-200 shrink-0">Content</span>`
+          : `<span class="px-1.5 py-0.2 rounded text-[8px] font-black uppercase bg-slate-100 text-slate-600 border border-slate-200 shrink-0">Eng</span>`;
 
         return `
             <tr class="hover:bg-slate-50 border-b border-slate-100 last:border-0 transition-colors group cursor-pointer" onclick="hideProjectTooltip(); openProjectDetails('${p.id}')">
                 <td class="py-2.5 px-4 whitespace-nowrap overflow-hidden">
                     <div class="flex flex-col relative truncate" onmouseenter="showProjectTooltip(event, '${p.id}')" onmouseleave="hideProjectTooltip()">
-                        <span class="text-xs font-bold text-slate-800 hover:text-indigo-650 transition-colors truncate" title="${p.name !== "N/A" ? p.name : "Unnamed"}">${p.name !== "N/A" ? p.name : "Unnamed"}</span>
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="text-xs font-bold text-slate-800 hover:text-indigo-650 transition-colors truncate" title="${p.name !== "N/A" ? p.name : "Unnamed"}">${p.name !== "N/A" ? p.name : "Unnamed"}</span>
+                            ${typeBadgeHtml}
+                        </div>
                         <span class="text-[10px] text-slate-450 font-semibold truncate mt-0.5" title="${p.cost_type && p.cost_type !== "N/A" ? p.cost_type : "General Project"}">${p.cost_type && p.cost_type !== "N/A" ? p.cost_type : "General Project"}</span>
                     </div>
                 </td>
@@ -370,7 +380,7 @@ function renderAdminProjectsTable() {
                     <button onclick="event.stopPropagation(); openProjectModal('${p.id}')" class="text-slate-400 hover:text-brand-primary transition-colors p-1.5 hover:bg-slate-100 rounded-md">
                         <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
                     </button>
-                    <button onclick="event.stopPropagation(); deleteProject('${p.id}')" class="text-slate-400 hover:text-red-600 transition-colors p-1.5 hover:bg-red-50 rounded-md ml-0.5">
+                    <button onclick="event.stopPropagation(); confirmDeleteProject('${p.id}')" class="text-slate-400 hover:text-red-600 transition-colors p-1.5 hover:bg-red-50 rounded-md ml-0.5" title="Delete Project">
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                     </button>
                 </td>

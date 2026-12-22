@@ -1,4 +1,5 @@
 // project_details.js
+window.chartInstances = window.chartInstances || {};
 
 function getProjectCommandCenterTemplate() {
     const p = state.activeProject;
@@ -141,14 +142,16 @@ function getProjectCommandCenterTemplate() {
                                 <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-600 blur-financial">
                                     <i data-lucide="indian-rupee" class="w-3 h-3"></i> 
                                     ${(function () {
-                                        if (p.cost_type === "Fixed Price") {
+                                        const bMode = window.resolveProjectBillingMode ? window.resolveProjectBillingMode(p) : (p.billing_mode || p.cost_type || "Internal / Non-Billable");
+                                        if (bMode === "Fixed Price") {
                                             return `Fixed Price (${p.billing_cycle || 'N/A'})`;
-                                        } else if (p.cost_type === "Monthly Retainer") {
-                                            return `Monthly Retainer: ${formatCurrency(p.billing_rate || 0)} / mo`;
-                                        } else if (p.cost_type === "Time & Material" || p.cost_type === "Time and Material" || p.cost_type === "Hourly Billing") {
+                                        } else if (bMode === "Recurring Retainer") {
                                             const cycle = p.billing_cycle && p.billing_cycle !== "N/A" ? p.billing_cycle : "Monthly";
-                                            const rate = formatCurrency(p.billing_rate || 0);
-                                            return `Time & Material (${cycle}): ${rate}`;
+                                            return `Recurring Retainer: ${formatCurrency(p.billing_rate || 0)} / ${cycle}`;
+                                        } else if (bMode === "Hourly (Time & Material)") {
+                                            const cycle = p.billing_cycle && p.billing_cycle !== "N/A" ? p.billing_cycle : "Monthly";
+                                            const fallbackRate = parseFloat(p.billing_rate || 0);
+                                            return `Hourly T&M (${cycle})${fallbackRate > 0 ? `: Fallback ${formatCurrency(fallbackRate)}/hr` : ": Emp Rates"}`;
                                         }
                                         return "Internal / Non-Billable";
                                     })()}
@@ -197,6 +200,9 @@ async function openProjectDetails(projectId, defaultTab = null) {
 
     try {
         const res = await apiFetch(`/projects/details/aggregated/${projectId}`);
+        if (res && res.project && typeof res.project === 'object') {
+            state.activeProject = { ...p, ...res.project };
+        }
         state.projectAssignments = Array.isArray(res.assignments) ? res.assignments : [];
         state.projectTimeline = Array.isArray(res.timeline) ? res.timeline : [];
         state.projectSRS = Array.isArray(res.srs) ? res.srs : [];

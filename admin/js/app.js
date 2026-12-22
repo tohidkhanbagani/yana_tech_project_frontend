@@ -94,6 +94,9 @@
     };
 
     // --- Chart Instances ---
+    window.chartInstances = window.chartInstances || {};
+    const chartInstances = window.chartInstances;
+
     // Initialize Compact Table Mode on load if enabled
     if (localStorage.getItem('yanaCompactUI') === 'true') {
       document.body.classList.add('compact-table-mode');
@@ -868,94 +871,85 @@
                         <div id="mobile-sidebar-overlay" class="fixed inset-0 bg-slate-900/50 z-40 hidden md:hidden opacity-0 transition-opacity duration-300" onclick="toggleMobileSidebar()"></div>
 
                         <!-- Admin Sidebar -->
-                        <aside id="main-sidebar" class="w-64 bg-slate-900 text-slate-300 flex flex-col shrink-0 transition-transform duration-300 z-50 fixed md:relative h-full -translate-x-full md:translate-x-0 border-r border-slate-800 ${sidebarClass}">
-                            <div class="h-13 flex items-center px-4 bg-slate-950 border-b border-slate-800 shrink-0">
-                                <div class="w-7 h-7 bg-brand-accent rounded-md flex items-center justify-center mr-2.5 shadow-md">
-                                    <i data-lucide="shield" class="text-white w-4 h-4"></i>
+                        <aside id="main-sidebar" class="w-60 bg-[#0c1017] text-slate-300 flex flex-col shrink-0 transition-all duration-300 z-50 fixed md:relative h-full -translate-x-full md:translate-x-0 border-r border-white/[0.06] ${sidebarClass}">
+                            <!-- Clean Minimal Header -->
+                            <div class="sidebar-header h-11 flex items-center px-3.5 bg-[#090d14] border-b border-white/[0.06] shrink-0 select-none">
+                                <div class="flex items-center gap-2 overflow-hidden">
+                                    <div class="w-5 h-5 rounded bg-indigo-600 flex items-center justify-center shrink-0">
+                                        <i data-lucide="shield" class="text-white w-3 h-3"></i>
+                                    </div>
+                                    <div class="sidebar-brand-text flex items-center gap-1.5 overflow-hidden">
+                                        <span class="font-semibold text-white text-[13px] tracking-tight">Yana</span>
+                                        <span class="text-[11px] text-slate-400 font-normal">Admin</span>
+                                    </div>
                                 </div>
-                                <span class="font-bold text-white text-base tracking-tight">Yana <span class="text-brand-accent font-normal">Admin</span></span>
                             </div>
-                            <nav class="flex-1 px-2.5 py-1.5 space-y-0.5 overflow-hidden flex flex-col justify-between select-none" id="sidebar-nav">
-                                <!-- Group 1: Core -->
-                                <div class="nav-group-header px-2.5 pt-1 pb-0.5 text-[9px] font-extrabold uppercase tracking-wider text-slate-500">Overview</div>
-                                <button onclick="routeApp('dashboard')" data-view="dashboard" title="Executive Dashboard" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="pie-chart" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>Dashboard</span>
+
+                            <!-- Navigation Items -->
+                            <nav class="flex-1 px-2 py-1 space-y-0.5 select-none" id="sidebar-nav">
+                                <!-- Platform -->
+                                <div class="nav-group-header">Platform</div>
+                                <button onclick="routeApp('dashboard')" data-view="dashboard" title="Dashboard" class="nav-btn">
+                                    <i data-lucide="layout-dashboard"></i> <span>Dashboard</span>
+                                </button>
+                                <button onclick="routeApp('projects')" data-view="projects" title="Project Control" class="nav-btn">
+                                    <i data-lucide="folder-kanban"></i> <span>Project Control</span>
+                                </button>
+                                <button onclick="routeApp('clients')" data-view="clients" title="Clients" class="nav-btn">
+                                    <i data-lucide="briefcase"></i> <span>Clients</span>
+                                </button>
+                                <button onclick="routeApp('workforce')" data-view="workforce" title="Workforce" class="nav-btn">
+                                    <i data-lucide="users"></i> <span>Workforce</span>
                                 </button>
 
-                                <div class="nav-group-divider my-1 border-t border-slate-800/60 hidden"></div>
-
-                                <!-- Group 2: Operations -->
-                                <div class="nav-group-header px-2.5 pt-1.5 pb-0.5 text-[9px] font-extrabold uppercase tracking-wider text-slate-500">Operations</div>
-                                <button onclick="routeApp('projects')" data-view="projects" title="Project Control" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="folder-kanban" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>Project Control</span>
+                                <!-- Attendance -->
+                                <div class="nav-group-header">Attendance</div>
+                                <button onclick="routeApp('attendance', 'logs')" data-view="attendance-logs" title="Attendance Logs" class="nav-btn">
+                                    <i data-lucide="calendar-check"></i> <span>Attendance Logs</span>
                                 </button>
-                                <button onclick="routeApp('clients')" data-view="clients" title="Client Accounts" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="briefcase" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>Clients</span>
+                                <button onclick="routeApp('attendance', 'login')" data-view="attendance-login" title="Login History" class="nav-btn">
+                                    <i data-lucide="shield-check"></i> <span>Login History</span>
                                 </button>
-                                <button onclick="routeApp('workforce')" data-view="workforce" title="Workforce Management" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="users" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>Workforce</span>
+                                <button onclick="routeApp('attendance', 'leave')" data-view="attendance-leave" title="Leave Requests" class="nav-btn">
+                                    <i data-lucide="calendar-days"></i> <span>Leave Requests</span>
                                 </button>
-
-                                <div class="nav-group-divider my-1 border-t border-slate-800/60 hidden"></div>
-
-                                <!-- Group 3: Time & Attendance -->
-                                <div class="nav-group-header px-2.5 pt-1.5 pb-0.5 text-[9px] font-extrabold uppercase tracking-wider text-slate-500">Time & Attendance</div>
-                                <button onclick="routeApp('attendance', 'logs')" data-view="attendance-logs" title="Daily Attendance Logs" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="calendar-check" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>Attendance Logs</span>
-                                </button>
-                                <button onclick="routeApp('attendance', 'login')" data-view="attendance-login" title="System Login History" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="shield-check" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>Login History</span>
-                                </button>
-                                <button onclick="routeApp('attendance', 'leave')" data-view="attendance-leave" title="Employee Leave Requests" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="calendar-days" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>Leave Requests</span>
-                                </button>
-                                <button onclick="routeApp('attendance', 'audit')" data-view="attendance-audit" title="Staff Work & Task Compliance Audit" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium text-rose-300 hover:text-white">
-                                    <i data-lucide="shield-alert" class="w-4 h-4 mr-2.5 shrink-0 text-rose-400"></i> <span>Staff Work Audit</span>
+                                <button onclick="routeApp('attendance', 'audit')" data-view="attendance-audit" title="Staff Work Audit" class="nav-btn">
+                                    <i data-lucide="shield-alert"></i> <span>Staff Work Audit</span>
                                 </button>
 
-                                <div class="nav-group-divider my-1 border-t border-slate-800/60 hidden"></div>
-
-                                <!-- Group 4: Finance & Payroll -->
-                                <div class="nav-group-header px-2.5 pt-1.5 pb-0.5 text-[9px] font-extrabold uppercase tracking-wider text-slate-500">Finance & Payroll</div>
-                                <button onclick="routeApp('payroll')" data-view="payroll" title="Employee Pay & Payroll Engine" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="calculator" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>Employee Pay</span>
+                                <!-- Finance -->
+                                <div class="nav-group-header">Finance</div>
+                                <button onclick="routeApp('payroll')" data-view="payroll" title="Employee Pay" class="nav-btn">
+                                    <i data-lucide="calculator"></i> <span>Employee Pay</span>
                                 </button>
-                                <button onclick="routeApp('project_payments')" data-view="project_payments" title="Universal Project Payments & Cash Flow Hub" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="indian-rupee" class="w-4 h-4 mr-2.5 shrink-0 text-emerald-400"></i> <span>Project Payments</span>
+                                <button onclick="routeApp('project_payments')" data-view="project_payments" title="Project Payments" class="nav-btn">
+                                    <i data-lucide="indian-rupee"></i> <span>Project Payments</span>
                                 </button>
-                                <button onclick="routeApp('timesheets')" data-view="timesheets" title="Financial Timesheets Ledger" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="book-open" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>Financial Ledger</span>
+                                <button onclick="routeApp('timesheets')" data-view="timesheets" title="Financial Ledger" class="nav-btn">
+                                    <i data-lucide="book-open"></i> <span>Financial Ledger</span>
                                 </button>
-                                <button onclick="routeApp('obligations')" data-view="obligations" title="Recurring Office Bills & Rent" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="receipt" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>Office Bills & Rent</span>
+                                <button onclick="routeApp('obligations')" data-view="obligations" title="Office Bills & Rent" class="nav-btn">
+                                    <i data-lucide="receipt"></i> <span>Office Bills & Rent</span>
                                 </button>
 
-                                <div class="nav-group-divider my-1 border-t border-slate-800/60 hidden"></div>
-
-                                <!-- Group: AI Intelligence & MCP Tools -->
-                                <div class="nav-group-header px-2.5 pt-1.5 pb-0.5 text-[9px] font-extrabold uppercase tracking-wider text-indigo-400 flex items-center justify-between">
-                                    <span class="flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3 h-3 text-indigo-400"></i> AI Intelligence</span>
-                                    <span class="px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 font-mono text-[9px] border border-indigo-500/30">MCP</span>
-                                </div>
-                                <button onclick="routeApp('ai_chat')" data-view="ai_chat" title="AI Agent Studio & MCP Hub" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium group">
-                                    <i data-lucide="bot" class="w-4 h-4 mr-2.5 shrink-0 text-indigo-400 group-hover:text-indigo-300"></i> <span>AI Agent Studio</span>
+                                <!-- System -->
+                                <div class="nav-group-header">System</div>
+                                <button onclick="routeApp('ai_chat')" data-view="ai_chat" title="AI Agent Studio" class="nav-btn">
+                                    <i data-lucide="bot"></i> <span>AI Agent Studio</span>
                                 </button>
-
-                                <div class="nav-group-divider my-1 border-t border-slate-800/60 hidden"></div>
-
-                                <!-- Group 5: System & Settings -->
-                                <div class="nav-group-header px-2.5 pt-1.5 pb-0.5 text-[9px] font-extrabold uppercase tracking-wider text-slate-500">System</div>
-                                <button onclick="routeApp('activity_logs')" data-view="activity_logs" title="System Activity & Audit Log" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="file-text" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>Activity Logger</span>
+                                <button onclick="routeApp('activity_logs')" data-view="activity_logs" title="Activity Logger" class="nav-btn">
+                                    <i data-lucide="file-text"></i> <span>Activity Logger</span>
                                 </button>
-                                <button onclick="routeApp('profile')" data-view="profile" title="Administrator Profile" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
-                                    <i data-lucide="user" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>My Profile</span>
+                                <button onclick="routeApp('profile')" data-view="profile" title="My Profile" class="nav-btn">
+                                    <i data-lucide="user"></i> <span>My Profile</span>
                                 </button>
-
                             </nav>
-                            <div class="p-2 border-t border-slate-800 shrink-0">
-                                <button onclick="logout()" class="w-full flex items-center px-2.5 py-1.5 rounded-lg hover:bg-brand-alert hover:text-white transition-all group text-xs font-medium">
-                                    <i data-lucide="log-out" class="w-4 h-4 mr-2.5 group-hover:text-white text-slate-400 transition-colors"></i> <span>Logout</span>
+
+                            <!-- Clean Minimal Footer -->
+                            <div class="sidebar-footer shrink-0">
+                                <button onclick="logout()" title="Logout" class="sidebar-logout-btn">
+                                    <i data-lucide="log-out"></i>
+                                    <span class="sidebar-footer-text">Logout</span>
                                 </button>
                             </div>
                         </aside>
@@ -1073,16 +1067,16 @@
               isActive = state.adminView === "attendance" && state.attendanceTab === "login";
             } else if (btnView === "attendance-leave") {
               isActive = state.adminView === "attendance" && state.attendanceTab === "leave";
+            } else if (btnView === "attendance-audit") {
+              isActive = state.adminView === "attendance" && state.attendanceTab === "audit";
             } else {
               isActive = btnView === state.adminView;
             }
 
             if (isActive) {
-              btn.className =
-                "nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-semibold bg-indigo-600 text-white shadow-md shadow-indigo-900/30";
+              btn.classList.add("active");
             } else {
-              btn.className =
-                "nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium hover:bg-slate-800/80 hover:text-white text-slate-400";
+              btn.classList.remove("active");
             }
           });
 
@@ -1112,16 +1106,16 @@
           isActive = state.adminView === "attendance" && state.attendanceTab === "login";
         } else if (btnView === "attendance-leave") {
           isActive = state.adminView === "attendance" && state.attendanceTab === "leave";
+        } else if (btnView === "attendance-audit") {
+          isActive = state.adminView === "attendance" && state.attendanceTab === "audit";
         } else {
           isActive = btnView === state.adminView;
         }
 
         if (isActive) {
-          btn.className =
-            "nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-semibold bg-indigo-600 text-white shadow-md shadow-indigo-900/30";
+          btn.classList.add("active");
         } else {
-          btn.className =
-            "nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium hover:bg-slate-800/80 hover:text-white text-slate-400";
+          btn.classList.remove("active");
         }
       });
 
@@ -2454,6 +2448,69 @@
       }
     }
 
+    window.changeProjectContentMonth = function(monthVal) {
+      state.projectContentMonth = monthVal || "ALL";
+      renderAdminApp();
+    };
+
+    window.shiftProjectContentMonth = function(delta) {
+      const cur = state.projectContentMonth && state.projectContentMonth !== "ALL"
+        ? state.projectContentMonth
+        : new Date().toISOString().slice(0, 7);
+      const [yStr, mStr] = cur.split("-");
+      const dt = new Date(parseInt(yStr, 10), parseInt(mStr, 10) - 1 + delta, 1);
+      const nextStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+      state.projectContentMonth = nextStr;
+      renderAdminApp();
+    };
+
+    function formatTaskDeliverablesBadgesHtml(t) {
+      if (!t || t.task_type === "developer") return "";
+      const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      let customVals = {};
+      try {
+        customVals = t.custom_field_values
+          ? (typeof t.custom_field_values === "string" ? JSON.parse(t.custom_field_values) : t.custom_field_values)
+          : {};
+      } catch (e) {
+        customVals = {};
+      }
+      const pills = [];
+      if (customVals && typeof customVals === "object" && !Array.isArray(customVals) && Object.keys(customVals).length > 0) {
+        Object.entries(customVals).forEach(([k, v]) => {
+          const num = Number(v) || 0;
+          if (num > 0) {
+            pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-purple-50 text-purple-700 border border-purple-200">${num} ${esc(k)}</span>`);
+          }
+        });
+      } else {
+        if (Number(t.reels_count) > 0) pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-purple-50 text-purple-700 border border-purple-200">🎬 ${t.reels_count} Reels</span>`);
+        if (Number(t.poster_count) > 0) pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 border border-blue-200">🖼️ ${t.poster_count} Posters</span>`);
+        if (Number(t.long_video_count) > 0) pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200">📹 ${t.long_video_count} Videos</span>`);
+        if (Number(t.calls_made) > 0) pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">📞 ${t.calls_made} Calls</span>`);
+      }
+      if (pills.length === 0) return "";
+      return `<div class="flex flex-wrap gap-1 mt-1">${pills.join("")}</div>`;
+    }
+
+    window.resolveProjectBillingMode = function (p) {
+      if (!p) return "Internal / Non-Billable";
+      if (p.billing_mode) return p.billing_mode;
+      const ct = String(p.cost_type || "").trim();
+      const lowered = ct.toLowerCase();
+      if (lowered === "fixed price") return "Fixed Price";
+      if (!lowered || lowered === "internal / non-billable" || lowered === "internal") return "Internal / Non-Billable";
+      if (ct === "Recurring Retainer" || ct === "Monthly Retainer") return "Recurring Retainer";
+      if (ct === "Hourly (Time & Material)" || ct === "Hourly Billing") return "Hourly (Time & Material)";
+      if (ct === "Time & Material" || ct === "Time and Material") {
+        const cyc = String(p.billing_cycle || "").trim().toLowerCase();
+        const rt = parseFloat(p.billing_rate || 0);
+        if (cyc === "hourly" || rt <= 0) return "Hourly (Time & Material)";
+        return "Recurring Retainer";
+      }
+      return "Internal / Non-Billable";
+    };
+
     // Sub-Tab: Overview
     function getProjectOverviewTab(p, tasks) {
       let nextDeadline = "N/A";
@@ -2525,9 +2582,34 @@
       const employeeCost = totalCost;
       totalCost += extraExpenses; // True total cost
 
-      const clientCost = parseFloat(p.client_cost || 0);
-      const actualRevenue = clientCost > 0 ? clientCost : totalBilled;
+      const billingMode = window.resolveProjectBillingMode(p);
+      const agreedCap = parseFloat(p.agreed_cap !== undefined ? p.agreed_cap : (p.client_cost || 0));
+      const totalInvoiced = parseFloat(p.total_invoiced || 0);
+      const unbilledWip = billingMode === "Hourly (Time & Material)" ? Math.max(0, totalBilled - totalInvoiced) : 0;
 
+      let actualRevenue = agreedCap > 0 ? agreedCap : totalBilled;
+      let revCardTitle = "Client Cost";
+      let revCardSub = "Actual Project Revenue";
+      let profitCardSub = "Based on Client Cost";
+
+      if (billingMode === "Hourly (Time & Material)") {
+        actualRevenue = totalBilled > 0 ? totalBilled : totalInvoiced;
+        revCardTitle = "Earned Revenue (Hourly)";
+        revCardSub = agreedCap > 0 ? `Optional Cap: <span class="blur-financial">${formatCurrencyPlain(agreedCap)}</span>` : "Logged Hours × Emp Rates";
+        profitCardSub = "Based on Earned Revenue";
+      } else if (billingMode === "Recurring Retainer") {
+        actualRevenue = totalInvoiced > 0 ? totalInvoiced : (agreedCap > 0 ? agreedCap : totalBilled);
+        revCardTitle = "Retainer Billed";
+        revCardSub = `<span class="blur-financial">${formatCurrencyPlain(p.billing_rate || 0)}</span> / ${p.billing_cycle || "Monthly"}`;
+        profitCardSub = "Based on Retainer Cycles";
+      } else if (billingMode === "Internal / Non-Billable") {
+        actualRevenue = 0;
+        revCardTitle = "Client Revenue";
+        revCardSub = "Internal / Non-Billable";
+        profitCardSub = "Internal Cost Center";
+      }
+
+      const clientCost = actualRevenue;
       const profit = actualRevenue - totalCost;
       const margin =
         actualRevenue > 0 ? ((profit / actualRevenue) * 100).toFixed(1) : 0;
@@ -2678,8 +2760,9 @@
       });
 
       setTimeout(() => {
+        window.chartInstances = window.chartInstances || {};
         // Premium Burn-Down Bar Chart
-        if (chartInstances.projectBurn) chartInstances.projectBurn.destroy();
+        if (window.chartInstances.projectBurn) window.chartInstances.projectBurn.destroy();
         const ctxBurn = document.getElementById("projectBurnChart");
         if (ctxBurn) {
           const ctx = ctxBurn.getContext("2d");
@@ -2705,14 +2788,14 @@
           gradBilled.addColorStop(0, "rgba(79, 70, 229, 0.95)");  // indigo-600
           gradBilled.addColorStop(1, "rgba(224, 231, 255, 0.5)");  // indigo-100
 
-          chartInstances.projectBurn = new Chart(ctxBurn, {
+          window.chartInstances.projectBurn = new Chart(ctxBurn, {
             type: "bar",
             data: {
               labels: ["Allocations"],
               datasets: [
                 {
                   label: "Client Revenue",
-                  data: [clientCost],
+                  data: [clientCost > 0 ? clientCost : null],
                   backgroundColor: gradClient,
                   borderColor: "#059669",
                   borderWidth: 1.5,
@@ -2723,7 +2806,7 @@
                 },
                 {
                   label: "Budget",
-                  data: [budget],
+                  data: [budget > 0 ? budget : null],
                   backgroundColor: gradBudget,
                   borderColor: "#cbd5e1",
                   borderWidth: 1.5,
@@ -2734,7 +2817,7 @@
                 },
                 {
                   label: "Employee Cost",
-                  data: [employeeCost],
+                  data: [employeeCost > 0 ? employeeCost : null],
                   backgroundColor: gradEmp,
                   borderColor: "#d97706",
                   borderWidth: 1.5,
@@ -2745,7 +2828,7 @@
                 },
                 {
                   label: "Extra Expenses",
-                  data: [extraExpenses],
+                  data: [extraExpenses > 0 ? extraExpenses : null],
                   backgroundColor: gradExtra,
                   borderColor: "#e11d48",
                   borderWidth: 1.5,
@@ -2756,7 +2839,7 @@
                 },
                 {
                   label: "Task Value",
-                  data: [totalBilled],
+                  data: [totalBilled > 0 ? totalBilled : null],
                   backgroundColor: gradBilled,
                   borderColor: "#4338ca",
                   borderWidth: 1.5,
@@ -2809,6 +2892,7 @@
                     font: { family: "Inter", size: 10, weight: "700" },
                     color: "#94a3b8",
                     callback: function (value) {
+                      if (!value || value <= 0) return null;
                       const log10 = Math.log10(value);
                       if (Math.abs(log10 - Math.round(log10)) < 0.01) {
                         if (value >= 10000000) return '₹' + (value / 10000000).toFixed(0) + 'Cr';
@@ -2826,8 +2910,8 @@
         }
 
         // Premium Financial Trajectory Line Chart
-        if (chartInstances.projectTrajectory)
-          chartInstances.projectTrajectory.destroy();
+        if (window.chartInstances.projectTrajectory)
+          window.chartInstances.projectTrajectory.destroy();
         const ctxLine = document.getElementById("projectTrajectoryChart");
         if (ctxLine && allDates.length > 0) {
           const gradBilled = ctxLine
@@ -2842,7 +2926,7 @@
           gradCost.addColorStop(0, "rgba(244, 63, 94, 0.28)");
           gradCost.addColorStop(1, "rgba(244, 63, 94, 0.0)");
 
-          chartInstances.projectTrajectory = new Chart(ctxLine, {
+          window.chartInstances.projectTrajectory = new Chart(ctxLine, {
             type: "line",
             data: {
               labels: allDates,
@@ -3020,7 +3104,7 @@
                       <div class="absolute -right-12 -top-12 w-28 h-28 ${glowColor} rounded-full blur-2xl group-hover:scale-125 transition-transform duration-500 pointer-events-none"></div>
                       
                       <!-- Top Float Pill Badge -->
-                      <div class="absolute top-3 right-3 px-2 py-0.5 rounded-full text-[9px] uppercase tracking-wider ${topBadgeBg}">
+                      <div class="absolute top-3 right-3 px-2 py-0.5 rounded-full text-[9px] uppercase tracking-wider ${topBadgeBg} whitespace-nowrap">
                           ${topBadgeText}
                       </div>
 
@@ -3036,22 +3120,22 @@
 
                       <!-- Name and Designation -->
                       <div class="mt-4 w-full">
-                          <h5 class="text-sm font-extrabold text-slate-800 group-hover:text-indigo-600 transition-colors truncate" title="${emp.name}">${emp.name}</h5>
-                          <p class="text-[10px] font-semibold text-slate-400 mt-0.5 tracking-wider uppercase truncate" title="${emp.role}">${emp.role}</p>
+                          <h5 class="text-sm font-extrabold text-slate-800 group-hover:text-indigo-600 transition-colors" title="${emp.name}">${emp.name}</h5>
+                          <p class="text-[10px] font-semibold text-slate-400 mt-0.5 tracking-wider uppercase" title="${emp.role}">${emp.role}</p>
                       </div>
 
                       <!-- Divider -->
                       <div class="w-full my-4 border-t border-slate-100"></div>
 
                       <!-- Stats Auto Layout Grid -->
-                      <div class="grid grid-cols-2 gap-x-2 gap-y-3 w-full bg-slate-50/70 p-3 rounded-xl border border-slate-100/50">
-                          <div class="min-w-0">
-                              <p class="text-[9px] text-slate-400 font-extrabold uppercase tracking-widest">Billed</p>
-                              <p class="text-[13px] font-black text-indigo-600 truncate mt-0.5 blur-financial" title="${formatCurrencyPlain(emp.billed)}">${formatCurrency(emp.billed)}</p>
+                      <div class="w-full bg-slate-50/80 p-3 rounded-xl border border-slate-100/80 space-y-2.5">
+                          <div class="flex items-center justify-between gap-2">
+                              <span class="text-[10px] text-slate-400 font-extrabold uppercase tracking-widest shrink-0">Billed</span>
+                              <span class="text-xs sm:text-[13px] font-black text-indigo-600 font-mono blur-financial whitespace-nowrap" title="${formatCurrencyPlain(emp.billed)}">${formatCurrency(emp.billed)}</span>
                           </div>
-                          <div class="min-w-0 border-l border-slate-200/60 pl-2">
-                              <p class="text-[9px] text-slate-400 font-extrabold uppercase tracking-widest">Margin</p>
-                              <p class="text-[13px] font-black text-emerald-600 truncate mt-0.5 blur-financial" title="${formatCurrencyPlain(emp.profit)}">${formatCurrency(emp.profit)}</p>
+                          <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/60">
+                              <span class="text-[10px] text-slate-400 font-extrabold uppercase tracking-widest shrink-0">Margin</span>
+                              <span class="text-xs sm:text-[13px] font-black text-emerald-600 font-mono blur-financial whitespace-nowrap" title="${formatCurrencyPlain(emp.profit)}">${formatCurrency(emp.profit)}</span>
                           </div>
                       </div>
 
@@ -3082,16 +3166,16 @@
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
-                    <!-- Client Cost -->
+                    <!-- Client / Earned Revenue -->
                     <div class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-xs hover:shadow-md transition-all flex flex-col justify-between min-h-[125px]">
                         <div>
                             <div class="flex items-center justify-between gap-1 mb-1.5">
-                                <p class="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider shrink-0">Client Cost</p>
+                                <p class="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider shrink-0">${revCardTitle}</p>
                                 <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
                             </div>
                             <h3 class="text-lg sm:text-xl font-black text-emerald-600 tracking-tight truncate blur-financial" title="${formatCurrencyPlain(clientCost)}">${formatCurrency(clientCost)}</h3>
                         </div>
-                        <p class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mt-2">Actual Project Revenue</p>
+                        <p class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mt-2 truncate">${revCardSub}</p>
                     </div>
 
                     <!-- Total Budget -->
@@ -3121,7 +3205,22 @@
                         </div>
                     </div>
 
-                    <!-- Task Value (Internal) -->
+                    <!-- Invoiced / Task Value -->
+                    ${billingMode === "Hourly (Time & Material)" ? `
+                    <div class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-xs hover:shadow-md transition-all flex flex-col justify-between min-h-[125px]">
+                        <div>
+                            <div class="flex items-center justify-between gap-1 mb-1.5">
+                                <p class="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider shrink-0">Invoiced vs WIP</p>
+                                <span class="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
+                            </div>
+                            <h3 class="text-lg sm:text-xl font-black text-indigo-600 tracking-tight truncate blur-financial" title="${formatCurrencyPlain(totalInvoiced)}">${formatCurrency(totalInvoiced)}</h3>
+                        </div>
+                        <div class="flex items-center justify-between text-[10px] text-slate-500 font-bold mt-2 pt-1.5 border-t border-slate-100/80 gap-1 truncate">
+                            <span class="truncate blur-financial">Earned: <strong class="text-slate-700">${formatCurrency(totalBilled)}</strong></span>
+                            <span class="truncate blur-financial">WIP: <strong class="text-amber-600">${formatCurrency(unbilledWip)}</strong></span>
+                        </div>
+                    </div>
+                    ` : `
                     <div class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-xs hover:shadow-md transition-all flex flex-col justify-between min-h-[125px]">
                         <div>
                             <div class="flex items-center justify-between gap-1 mb-1.5">
@@ -3132,6 +3231,7 @@
                         </div>
                         <p class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mt-2">Aggregated Internal Billing</p>
                     </div>
+                    `}
 
                     <!-- Net Profit Margin -->
                     <div class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-xs hover:shadow-md transition-all flex flex-col justify-between min-h-[125px]">
@@ -3142,43 +3242,12 @@
                             </div>
                             <h3 class="text-lg sm:text-xl font-black ${profit >= 0 ? "text-emerald-600" : "text-brand-alert"} tracking-tight truncate blur-financial" title="${formatCurrencyPlain(profit)} (${margin}%)">${formatCurrency(profit)}</h3>
                         </div>
-                        <p class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mt-2">Based on Client Cost</p>
+                        <p class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mt-2">${profitCardSub}</p>
                     </div>
                 </div>
 
                 <!-- Project Financial & Operational Metrics Grid (PRB-063) -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex items-center justify-between hover:border-slate-300 transition-all">
-                        <div>
-                            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Allocated Budget</p>
-                            <h3 class="text-xl font-extrabold text-slate-800 font-mono blur-financial">${formatCurrency(budget)}</h3>
-                        </div>
-                        <div class="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-brand-primary border border-indigo-100">
-                            <i data-lucide="wallet" class="w-5 h-5"></i>
-                        </div>
-                    </div>
-
-                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex items-center justify-between hover:border-slate-300 transition-all">
-                        <div>
-                            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Total Expenses & Cost</p>
-                            <h3 class="text-xl font-extrabold text-slate-800 font-mono blur-financial">${formatCurrency(totalCost)}</h3>
-                            <p class="text-[10px] font-medium text-slate-400 mt-0.5 blur-financial">${burnPct}% of budget</p>
-                        </div>
-                        <div class="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center text-rose-600 border border-rose-100">
-                            <i data-lucide="trending-up" class="w-5 h-5"></i>
-                        </div>
-                    </div>
-
-                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex items-center justify-between hover:border-slate-300 transition-all">
-                        <div>
-                            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Remaining Variance</p>
-                            <h3 class="text-xl font-extrabold ${budget - totalCost < 0 ? 'text-rose-600' : 'text-emerald-600'} font-mono blur-financial">${formatCurrency(budget - totalCost)}</h3>
-                        </div>
-                        <div class="w-10 h-10 rounded-xl ${budget - totalCost < 0 ? 'bg-rose-50 text-rose-600 border-rose-100' : 'bg-emerald-50 text-emerald-600 border-emerald-100'} flex items-center justify-center border">
-                            <i data-lucide="pie-chart" class="w-5 h-5"></i>
-                        </div>
-                    </div>
-
                     <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex items-center justify-between hover:border-slate-300 transition-all">
                         <div>
                             <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Assigned Workforce</p>
@@ -3213,57 +3282,237 @@
                 <!-- Gatekeeper Checklists State -->
                 <div id="project-gatekeeper-state-panel" class="mb-8"></div>
                 
-                ${p.project_type === "Content" ? `
-                <!-- Content Agreement Tracker -->
+                ${(function() {
+                    let parsedAgreement = [];
+                    try {
+                        parsedAgreement = typeof p.content_agreement === 'string' ? JSON.parse(p.content_agreement) : (p.content_agreement || []);
+                    } catch (e) {
+                        parsedAgreement = [];
+                    }
+                    if (!Array.isArray(parsedAgreement)) parsedAgreement = [];
+                    const pTypeLower = (p.project_type || '').trim().toLowerCase();
+                    const contentTasksList = tasks.filter(t => t.task_type === 'content_creator');
+                    const showContentTracker = (
+                        pTypeLower === 'content' ||
+                        pTypeLower === 'both' ||
+                        pTypeLower === 'social media' ||
+                        parsedAgreement.length > 0 ||
+                        contentTasksList.length > 0
+                    );
+                    if (!showContentTracker) return '';
+
+                    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                    const selectedContentMonth = state.projectContentMonth || new Date().toISOString().slice(0, 7);
+                    const isAllTime = selectedContentMonth === 'ALL';
+
+                    const getTaskMonthKey = (t) => {
+                        const raw = t.date || t.created_at || '';
+                        if (!raw) return '';
+                        const str = String(raw).trim();
+                        if (/^\d{4}-\d{2}/.test(str)) return str.slice(0, 7);
+                        const dt = new Date(str);
+                        if (!isNaN(dt.getTime())) {
+                            return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+                        }
+                        return '';
+                    };
+
+                    const extractTaskDeliverables = (t) => {
+                        let cf = {};
+                        try {
+                            cf = t.custom_field_values
+                                ? (typeof t.custom_field_values === 'string' ? JSON.parse(t.custom_field_values) : t.custom_field_values)
+                                : {};
+                        } catch (e) {
+                            cf = {};
+                        }
+                        const out = {};
+                        if (cf && typeof cf === 'object' && !Array.isArray(cf) && Object.keys(cf).length > 0) {
+                            Object.entries(cf).forEach(([k, v]) => {
+                                const name = String(k || '').trim();
+                                const num = Number(v);
+                                if (name && !isNaN(num) && num >= 0) out[name] = num;
+                            });
+                            return out;
+                        }
+                        if (Number(t.reels_count) > 0) out['Reels'] = Number(t.reels_count);
+                        if (Number(t.long_video_count) > 0) out['Long Videos'] = Number(t.long_video_count);
+                        if (Number(t.poster_count) > 0) out['Posters'] = Number(t.poster_count);
+                        if (Number(t.calls_made) > 0) out['Calls'] = Number(t.calls_made);
+                        return out;
+                    };
+
+                    const allTimeTotals = {};
+                    const periodTotals = {};
+                    const creatorPeriodStats = {};
+                    let periodContentHours = 0;
+                    let periodContentEntries = 0;
+
+                    contentTasksList.forEach(t => {
+                        const mKey = getTaskMonthKey(t);
+                        const inPeriod = isAllTime || mKey === selectedContentMonth;
+                        const vals = extractTaskDeliverables(t);
+
+                        Object.entries(vals).forEach(([k, v]) => {
+                            allTimeTotals[k] = (allTimeTotals[k] || 0) + v;
+                            if (inPeriod) {
+                                periodTotals[k] = (periodTotals[k] || 0) + v;
+                            }
+                        });
+
+                        if (inPeriod) {
+                            periodContentHours += parseFloat(t.hours_logged || 0);
+                            periodContentEntries += 1;
+                            const empObj = (state.allEmployees || []).find(e => String(e.id) === String(t.employee_id));
+                            const empName = t.employee_name || t.full_name || (empObj ? empObj.full_name : 'Employee');
+                            if (!creatorPeriodStats[t.employee_id || empName]) {
+                                creatorPeriodStats[t.employee_id || empName] = { name: empName, hours: 0, entries: 0, deliverables: {} };
+                            }
+                            const cStat = creatorPeriodStats[t.employee_id || empName];
+                            cStat.hours += parseFloat(t.hours_logged || 0);
+                            cStat.entries += 1;
+                            Object.entries(vals).forEach(([k, v]) => {
+                                if (v > 0) cStat.deliverables[k] = (cStat.deliverables[k] || 0) + v;
+                            });
+                        }
+                    });
+
+                    const periodLowerMap = {};
+                    Object.entries(periodTotals).forEach(([k, v]) => { periodLowerMap[k.toLowerCase()] = v; });
+                    const allTimeLowerMap = {};
+                    Object.entries(allTimeTotals).forEach(([k, v]) => { allTimeLowerMap[k.toLowerCase()] = v; });
+
+                    const combinedFields = [];
+                    const seenNamesLower = new Set();
+
+                    parsedAgreement.forEach(item => {
+                        const name = String(item.name || '').trim();
+                        if (!name) return;
+                        const nameLower = name.toLowerCase();
+                        seenNamesLower.add(nameLower);
+                        const allCur = Number(allTimeTotals[name] ?? allTimeLowerMap[nameLower] ?? item.current ?? 0);
+                        const perCur = Number(periodTotals[name] ?? periodLowerMap[nameLower] ?? 0);
+                        combinedFields.push({
+                            name,
+                            target: parseInt(item.target) || 0,
+                            monthlyTarget: parseInt(item.monthly_target) || 0,
+                            allCur,
+                            perCur,
+                            isAdHoc: false
+                        });
+                    });
+
+                    Object.keys(isAllTime ? allTimeTotals : periodTotals).forEach(k => {
+                        if (!seenNamesLower.has(k.toLowerCase())) {
+                            seenNamesLower.add(k.toLowerCase());
+                            combinedFields.push({
+                                name: k,
+                                target: 0,
+                                monthlyTarget: 0,
+                                allCur: Number(allTimeTotals[k] || 0),
+                                perCur: Number(periodTotals[k] || 0),
+                                isAdHoc: true
+                            });
+                        }
+                    });
+
+                    const monthLabel = isAllTime
+                        ? 'All Time'
+                        : new Date(`${selectedContentMonth}-01T00:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+                    const fieldsCardsHtml = combinedFields.length === 0
+                        ? '<div class="text-xs text-slate-400 italic">No content deliverables configured or logged for this period. Go to "Edit Settings" to configure custom fields.</div>'
+                        : combinedFields.map(item => {
+                            const activeVal = isAllTime ? item.allCur : item.perCur;
+                            const activeGoal = isAllTime ? item.target : (item.monthlyTarget > 0 ? item.monthlyTarget : item.target);
+                            const pct = activeGoal > 0 ? Math.min(100, Math.round((activeVal / activeGoal) * 100)) : (activeVal > 0 ? 100 : 0);
+                            const barColor = activeVal > 0 ? 'bg-indigo-600' : 'bg-slate-300';
+
+                            return `
+                                <div class="p-4 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-slate-50 transition-colors">
+                                    <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+                                        <div class="flex items-center flex-wrap gap-1.5">
+                                            <span class="text-xs font-bold text-slate-800">${esc(item.name)}</span>
+                                            ${item.monthlyTarget > 0 ? `<span class="text-[9px] bg-indigo-50 border border-indigo-100 text-indigo-700 px-2 py-0.5 rounded font-extrabold">Retainer: ${item.monthlyTarget}/mo</span>` : ''}
+                                            ${item.isAdHoc ? `<span class="text-[9px] bg-amber-50 border border-amber-200 text-amber-700 px-2 py-0.5 rounded font-extrabold">Logged Field</span>` : ''}
+                                        </div>
+                                        <div class="flex items-center gap-2">
+                                            <span class="text-xs font-black text-brand-primary bg-indigo-50/60 px-2 py-0.5 rounded border border-indigo-100">
+                                                ${isAllTime ? `${item.allCur}${item.target > 0 ? ` / ${item.target}` : ' Logged'}` : `${item.perCur}${item.monthlyTarget > 0 ? ` / ${item.monthlyTarget}` : ''} (${monthLabel.split(' ')[0]})`}
+                                            </span>
+                                            ${!isAllTime && item.target > 0 ? `<span class="text-[10px] font-bold text-slate-500">Total: ${item.allCur}/${item.target}</span>` : ''}
+                                        </div>
+                                    </div>
+                                    <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden shadow-inner mb-1">
+                                        <div class="${barColor} h-full rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                                    </div>
+                                    <div class="flex justify-between text-[9px] text-slate-400 font-bold uppercase">
+                                        <span>${isAllTime ? 'Overall Progress' : `Monthly Progress (${monthLabel})`}</span>
+                                        <span>${activeGoal > 0 ? `${pct}%` : `${activeVal} Produced`}</span>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('');
+
+                    const creatorsList = Object.values(creatorPeriodStats);
+                    const creatorSummaryHtml = creatorsList.length > 0 ? `
+                        <div class="mt-4 pt-4 border-t border-slate-100">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-[10px] font-black text-slate-500 uppercase tracking-wider">Content Contributors (${monthLabel})</span>
+                                <span class="text-[10px] font-bold text-slate-500">${periodContentHours.toFixed(1)} hrs &bull; ${periodContentEntries} logs</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                ${creatorsList.map(c => {
+                                    const delivStr = Object.entries(c.deliverables).map(([k, v]) => `${v} ${esc(k)}`).join(', ');
+                                    return `
+                                        <div class="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2 text-xs">
+                                            <div class="min-w-0">
+                                                <div class="font-bold text-slate-800 truncate">${esc(c.name)}</div>
+                                                <div class="text-[10px] text-purple-700 font-semibold truncate">${delivStr || 'Hours logged only'}</div>
+                                            </div>
+                                            <span class="text-[10px] font-black text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 shrink-0">${c.hours.toFixed(1)}h (${c.entries})</span>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        </div>
+                    ` : `
+                        <div class="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-400 italic">
+                            No content tasks logged in ${monthLabel}. Use the month selector above to inspect other months or switch to All Time.
+                        </div>
+                    `;
+
+                    return `
+                <!-- Content Agreement & Monthly Deliverables Tracker -->
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
                     <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 relative overflow-hidden group hover:shadow-md transition-shadow">
                         <div class="absolute -right-20 -bottom-20 w-64 h-64 bg-indigo-50 rounded-full blur-3xl opacity-40 group-hover:opacity-70 transition-opacity pointer-events-none"></div>
-                        <div class="flex items-center gap-3 mb-6 relative z-10">
-                            <div class="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 border border-indigo-100">
-                                <i data-lucide="layers" class="w-5 h-5"></i>
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 relative z-10">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 border border-indigo-100">
+                                    <i data-lucide="layers" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <h4 class="text-sm font-black text-slate-800 uppercase tracking-widest">Content Agreement & Monthly Tracker</h4>
+                                    <p class="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">Deliverables Breakdown (${monthLabel})</p>
+                                </div>
                             </div>
-                            <div>
-                                <h4 class="text-sm font-black text-slate-800 uppercase tracking-widest">Content Agreement Tracker</h4>
-                                <p class="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">Real-time Deliverable Counts vs. Targets</p>
+                            <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
+                                <button type="button" onclick="window.shiftProjectContentMonth(-1)" class="p-1 bg-white hover:bg-slate-50 text-slate-600 rounded-lg border border-slate-200" title="Previous Month">
+                                    <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <input type="month" value="${isAllTime ? new Date().toISOString().slice(0, 7) : selectedContentMonth}" onchange="window.changeProjectContentMonth(this.value)" class="px-2 py-0.5 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-700 outline-none">
+                                <button type="button" onclick="window.shiftProjectContentMonth(1)" class="p-1 bg-white hover:bg-slate-50 text-slate-600 rounded-lg border border-slate-200" title="Next Month">
+                                    <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <button type="button" onclick="window.changeProjectContentMonth('${isAllTime ? new Date().toISOString().slice(0, 7) : 'ALL'}')" class="px-2 py-1 text-[10px] font-black uppercase rounded-lg transition-colors ${isAllTime ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:text-slate-900 border border-slate-200'}">
+                                    ${isAllTime ? 'All Time' : 'All Time'}
+                                </button>
                             </div>
                         </div>
-                        <div class="space-y-5 relative z-10">
-                            ${(function() {
-                                let agreement = [];
-                                try {
-                                    agreement = typeof p.content_agreement === 'string' ? JSON.parse(p.content_agreement) : (p.content_agreement || []);
-                                } catch(e) {
-                                    agreement = [];
-                                }
-                                if (!agreement || agreement.length === 0) {
-                                    return '<div class="text-xs text-slate-400 italic">No custom tracking fields configured. Go to "Edit Settings" to configure them.</div>';
-                                }
-                                return agreement.map(item => {
-                                    const target = parseInt(item.target) || 0;
-                                    const current = parseInt(item.current) || 0;
-                                    const monthlyTarget = parseInt(item.monthly_target) || 0;
-                                    const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
-                                    
-                                    return `
-                                        <div class="p-4 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-slate-50 transition-colors">
-                                            <div class="flex justify-between items-center mb-2">
-                                                <div>
-                                                    <span class="text-xs font-bold text-slate-700">${item.name}</span>
-                                                    ${monthlyTarget > 0 ? `<span class="text-[9px] bg-indigo-50 border border-indigo-100 text-indigo-700 px-2 py-0.5 rounded font-extrabold ml-2">Retainer: ${monthlyTarget}/mo</span>` : ''}
-                                                </div>
-                                                <span class="text-xs font-black text-brand-primary bg-indigo-50/50 px-2 py-1 rounded border border-indigo-100/50">${current} / ${target}</span>
-                                            </div>
-                                            <div class="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden shadow-inner mb-1">
-                                                <div class="bg-indigo-600 h-full rounded-full" style="width: ${pct}%"></div>
-                                            </div>
-                                            <div class="flex justify-between text-[9px] text-slate-400 font-bold uppercase">
-                                                <span>Progress</span>
-                                                <span>${pct}%</span>
-                                            </div>
-                                        </div>
-                                    `;
-                                }).join('');
-                            })()}
+                        <div class="space-y-4 relative z-10">
+                            ${fieldsCardsHtml}
+                            ${creatorSummaryHtml}
                         </div>
                     </div>
                     
@@ -3293,7 +3542,10 @@
                         </div>
                     </div>
                 </div>
-                ` : `
+                    `;
+                })()}
+
+                ${p.project_type !== "Content" ? `
                 <!-- Milestone Trajectory Analysis (High Impact) -->
                 <div class="bg-white border border-slate-200 rounded-2xl shadow-sm mb-8 p-6 relative overflow-hidden group hover:shadow-md transition-shadow">
                     <div class="absolute -right-20 -top-20 w-64 h-64 bg-indigo-50 rounded-full blur-3xl opacity-50 group-hover:opacity-80 transition-opacity pointer-events-none"></div>
@@ -3317,10 +3569,12 @@
                         </div>
                     </div>
                     <div class="w-full h-[320px] relative z-10">
-                        <canvas id="milestoneChart"></canvas>
+                        ${(state.projectTimeline && state.projectTimeline.length > 0)
+                          ? '<canvas id="milestoneChart"></canvas>'
+                          : '<div class="flex flex-col items-center justify-center h-full text-sm text-slate-400 italic bg-slate-50/50 rounded-xl border border-dashed border-slate-200 gap-2"><i data-lucide="calendar" class="w-6 h-6 text-slate-300"></i><span>No milestone timeline configured for this project yet.</span></div>'}
                     </div>
                 </div>
-                `}
+                ` : ''}
 
                 <!-- High-Fidelity Charts and Performance -->
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
@@ -3400,7 +3654,7 @@
                             <p class="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">Top contributors generating the highest margin</p>
                         </div>
                     </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+                    <div class="grid ${topPerformers.length <= 3 ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3' : topPerformers.length === 4 ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-4' : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5'} gap-4">
                         ${performanceHtml}
                     </div>
                 </div>
@@ -3507,6 +3761,7 @@
                                 ` : ''}
                             </div>
                             <div class="text-sm text-slate-700 line-clamp-2 w-64" title="${t.task_performed}">${t.task_performed}</div>
+                            ${!isDev && typeof formatTaskDeliverablesBadgesHtml === 'function' ? formatTaskDeliverablesBadgesHtml(t) : ''}
                         </td>
                         <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-800 text-center">${parseFloat(t.hours_logged).toFixed(1)}</td>
                         <td class="px-4 py-3 whitespace-nowrap text-sm text-rose-600 text-right blur-financial">${formatCurrency(t.employee_cost)}</td>
@@ -3927,6 +4182,9 @@
     function getProjectExpensesTab(p) {
       let totalExpenses = 0;
       let expenseHtml = "";
+      const projectTasks = (state.allTasks || []).filter((t) => t.project_id === p.id);
+      const employeeSalaryBurn = projectTasks.reduce((sum, t) => sum + parseFloat(t.employee_cost || 0), 0);
+      const budgetCap = parseFloat(p.budget || 0);
 
 
       if (!state.projectExpenses || state.projectExpenses.length === 0) {
@@ -3935,7 +4193,7 @@
       } else {
         expenseHtml = state.projectExpenses
           .map((e) => {
-            totalExpenses += parseFloat(e.amount);
+            totalExpenses += parseFloat(e.amount || 0);
             return `
                     <tr class="hover:bg-slate-50 border-b border-slate-100 last:border-0 group cursor-pointer" onclick="showExpenseDetails('${e.id}')">
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-800">${e.expense_name}</td>
@@ -3960,15 +4218,40 @@
           .join("");
       }
 
+      const totalCombinedBurn = employeeSalaryBurn + totalExpenses;
+      const budgetRemaining = budgetCap > 0 ? budgetCap - totalCombinedBurn : 0;
+      const budgetBurnPct = budgetCap > 0 ? ((totalCombinedBurn / budgetCap) * 100).toFixed(1) : "0.0";
+
       return `
                 <div class="flex justify-between items-center mb-6">
                     <div>
                         <h3 class="text-lg font-bold text-slate-800">Financial Ledger</h3>
-                        <p class="text-sm text-slate-500">Log software, marketing, or miscellaneous project expenses.</p>
+                        <p class="text-sm text-slate-500">Monitor employee salary burn, direct project expenses, and remaining budget.</p>
                     </div>
                     <button onclick="openAddExpenseModal()" class="bg-brand-primary hover:bg-indigo-700 text-white px-4 py-2 rounded-lg shadow-sm transition-colors text-sm font-medium flex items-center gap-2">
                         <i data-lucide="plus" class="w-4 h-4"></i> Add Expense
                     </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Employee Salary Burn</p>
+                        <p class="text-xl font-black text-amber-600 blur-financial">${formatCurrency(employeeSalaryBurn)}</p>
+                        <p class="text-[11px] text-slate-500 mt-1">${projectTasks.length} logged task entries</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Extra Direct Expenses</p>
+                        <p class="text-xl font-black text-rose-600 blur-financial">${formatCurrency(totalExpenses)}</p>
+                        <p class="text-[11px] text-slate-500 mt-1">${(state.projectExpenses || []).length} recorded vouchers</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Burn vs Budget</p>
+                            ${budgetCap > 0 ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black ${totalCombinedBurn > budgetCap ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-700'} blur-financial">${budgetBurnPct}%</span>` : ''}
+                        </div>
+                        <p class="text-xl font-black text-slate-800 blur-financial">${formatCurrency(totalCombinedBurn)}</p>
+                        <p class="text-[11px] text-slate-500 mt-1 blur-financial">${budgetCap > 0 ? `Budget: ${formatCurrencyPlain(budgetCap)} • ${budgetRemaining >= 0 ? `Left: ${formatCurrencyPlain(budgetRemaining)}` : `Over by ${formatCurrencyPlain(Math.abs(budgetRemaining))}`}` : 'No budget cap set'}</p>
+                    </div>
                 </div>
                 
                 <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-6">
@@ -4047,6 +4330,41 @@
             </div>
 
             <!-- Billing Details Card -->
+            ${(function () {
+              const bMode = window.resolveProjectBillingMode(p);
+              const projectTasks = (state.allTasks || []).filter((t) => t.project_id === p.id);
+              const earnedVal = parseFloat(p.earned_task_value !== undefined ? p.earned_task_value : projectTasks.reduce((s, t) => s + parseFloat(t.billing_amount || 0), 0));
+              const totalInvoiced = parseFloat(p.total_invoiced || 0);
+              const agreedCap = parseFloat(p.agreed_cap !== undefined ? p.agreed_cap : (p.client_cost || 0));
+              const unbilledWip = bMode === "Hourly (Time & Material)" ? Math.max(0, earnedVal - totalInvoiced) : 0;
+
+              const activePayments = state.activeProjectPayments || [];
+              const computedTotalPaid = activePayments.length > 0
+                ? activePayments.reduce((sum, pm) => sum + parseFloat(pm.amount || 0), 0)
+                : (parseFloat(p.total_paid || 0));
+
+              let primaryLabel = "Contract Value";
+              let primaryValue = agreedCap;
+              let primarySub = "";
+              if (bMode === "Recurring Retainer") {
+                primaryLabel = "Billed Retainer Cycles";
+                primaryValue = totalInvoiced > 0 ? totalInvoiced : agreedCap;
+                if (agreedCap > 0) primarySub = `Cap / Quote: ${formatCurrencyPlain(agreedCap)}`;
+              } else if (bMode === "Hourly (Time & Material)") {
+                primaryLabel = totalInvoiced > 0 ? "Invoiced Amount" : "Earned Value (Hourly)";
+                primaryValue = totalInvoiced > 0 ? totalInvoiced : earnedVal;
+                primarySub = `Earned: ${formatCurrencyPlain(earnedVal)} • WIP: ${formatCurrencyPlain(unbilledWip)}${agreedCap > 0 ? ` • Cap: ${formatCurrencyPlain(agreedCap)}` : ""}`;
+              } else if (bMode === "Internal / Non-Billable") {
+                primaryLabel = "Billable Value";
+                primaryValue = 0;
+              }
+              const computedPending = Math.max(0, primaryValue - computedTotalPaid);
+
+              const nextDateText = p.next_billing_date && p.next_billing_date !== "N/A"
+                ? `${new Date(p.next_billing_date).toLocaleDateString()} ${p.next_billing_time && p.next_billing_time !== "N/A" ? `at ${p.next_billing_time}` : ""}`
+                : "N/A";
+
+              return `
             <div class="bg-gradient-to-r from-slate-50 to-slate-100/50 p-5 rounded-2xl border border-slate-200 shadow-sm mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div class="w-full">
                     <h4 class="text-sm font-black text-slate-700 uppercase tracking-wide flex items-center gap-2">
@@ -4054,22 +4372,31 @@
                     </h4>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 mt-3">
                         <div>
-                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Billing Type</span>
-                            <span class="text-sm font-bold text-slate-800">${p.cost_type || "N/A"}</span>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Billing Model</span>
+                            <span class="text-sm font-bold text-slate-800">${bMode}</span>
                         </div>
-                        ${p.cost_type === "Fixed Price" ? `
+                        ${bMode === "Fixed Price" ? `
                         <div class="sm:col-span-2">
                             <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Payment Terms & Kind</span>
                             <span class="text-sm font-bold text-indigo-700">${p.billing_cycle && p.billing_cycle !== "N/A" ? p.billing_cycle : "Not Configured"}</span>
                         </div>
-                        ` : (p.cost_type === "Monthly Retainer" || p.cost_type === "Time & Material" || p.cost_type === "Time and Material" || p.cost_type === "Hourly Billing") ? `
+                        ` : bMode === "Recurring Retainer" ? `
                         <div>
-                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Recurrence & Rate</span>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Recurrence & Retainer Fee</span>
                             <span class="text-sm font-bold text-emerald-600 blur-financial">${formatCurrency(p.billing_rate || 0)} (${p.billing_cycle && p.billing_cycle !== "N/A" ? p.billing_cycle : "Monthly"})</span>
                         </div>
                         <div>
                             <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Next Invoice Date & Time</span>
-                            <span class="text-sm font-bold text-rose-600">${p.next_billing_date && p.next_billing_date !== "N/A" ? `${new Date(p.next_billing_date).toLocaleDateString()} ${p.next_billing_time && p.next_billing_time !== "N/A" ? `at ${p.next_billing_time}` : ""}` : "N/A"}</span>
+                            <span class="text-sm font-bold text-rose-600">${nextDateText}</span>
+                        </div>
+                        ` : bMode === "Hourly (Time & Material)" ? `
+                        <div>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Invoicing Cycle & Fallback Rate</span>
+                            <span class="text-sm font-bold text-emerald-600 blur-financial">${p.billing_cycle && p.billing_cycle !== "N/A" ? p.billing_cycle : "Monthly"} • ${parseFloat(p.billing_rate || 0) > 0 ? `${formatCurrency(p.billing_rate)}/hr fallback` : "Team Assignment Rates"}</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Next Rollup Invoice</span>
+                            <span class="text-sm font-bold text-rose-600">${nextDateText}</span>
                         </div>
                         ` : `
                         <div>
@@ -4086,24 +4413,16 @@
                     <h3 class="text-lg font-bold text-slate-800">Client Payments Ledger</h3>
                     <p class="text-sm text-slate-500">Track and manage installments received from the client.</p>
                 </div>
-                                <button onclick="openAddPaymentModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg shadow-sm transition-colors text-sm font-medium flex items-center gap-2">
+                <button onclick="openAddPaymentModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg shadow-sm transition-colors text-sm font-medium flex items-center gap-2">
                     <i data-lucide="plus" class="w-4 h-4"></i> Record Payment
                 </button>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                ${(function () {
-                  const activePayments = state.activeProjectPayments || [];
-                  const computedTotalPaid = activePayments.length > 0
-                    ? activePayments.reduce((sum, pm) => sum + parseFloat(pm.amount || 0), 0)
-                    : (parseFloat(p.total_paid || 0));
-                  const contractValue = parseFloat(p.client_cost || 0);
-                  const computedPending = Math.max(0, contractValue - computedTotalPaid);
-
-                  return `
                 <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Contract Value</p>
-                    <p class="text-xl font-black text-slate-800 blur-financial">${formatCurrency(contractValue)}</p>
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">${primaryLabel}</p>
+                    <p class="text-xl font-black text-slate-800 blur-financial">${formatCurrency(primaryValue)}</p>
+                    ${primarySub ? `<p class="text-[11px] text-slate-500 mt-1 blur-financial">${primarySub}</p>` : ""}
                 </div>
                 <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
                     <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Paid</p>
@@ -4113,9 +4432,9 @@
                     <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Outstanding</p>
                     <p class="text-xl font-black text-rose-600 blur-financial">${formatCurrency(computedPending)}</p>
                 </div>
-                  `;
-                })()}
             </div>
+              `;
+            })()}
 
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-8">
                 <table class="min-w-full divide-y divide-slate-200">
@@ -4672,8 +4991,9 @@ function openAddExpenseModal() {
       const ctx = document.getElementById("milestoneChart");
       if (!ctx) return;
 
-      if (chartInstances.milestoneChart) {
-        chartInstances.milestoneChart.destroy();
+      window.chartInstances = window.chartInstances || {};
+      if (window.chartInstances.milestoneChart) {
+        window.chartInstances.milestoneChart.destroy();
       }
 
       const p = state.activeProject;
@@ -4747,7 +5067,7 @@ function openAddExpenseModal() {
       gradient.addColorStop(0, "rgba(79, 70, 229, 0.16)");
       gradient.addColorStop(1, "rgba(79, 70, 229, 0.0)");
 
-      chartInstances.milestoneChart = new Chart(ctx, {
+      window.chartInstances.milestoneChart = new Chart(ctx, {
         type: "line",
         data: {
           datasets: [
@@ -5031,7 +5351,7 @@ function openAddExpenseModal() {
         if (isCloud) {
           fileLink = activeDoc.file_url_or_path;
         } else if (!isPasted && activeDoc.file_url_or_path) {
-          fileLink = `http://localhost:8000/${activeDoc.file_url_or_path.replace(/\\/g, "/")}`;
+          fileLink = `${CONFIG.API_BASE_URL}/${activeDoc.file_url_or_path.replace(/\\/g, "/")}`;
         }
 
         // Construct Parsed Content View (Algorithms Output)
@@ -5045,10 +5365,36 @@ function openAddExpenseModal() {
                                 <i data-lucide="bookmark" class="w-4 h-4 text-indigo-400"></i> ${section.heading}
                             </h3>`;
                 const contentHtml = section.content
-                  .map(
-                    (p) =>
-                      `<p class="mb-2 text-sm text-slate-700 leading-relaxed text-justify">${p}</p>`,
-                  )
+                  .map((p) => {
+                    const str = String(p || "").trim();
+                    if (str.includes("<table") && str.includes("</table>")) {
+                      return `<div class="overflow-x-auto my-3 rounded-xl border border-slate-200 bg-white shadow-sm p-1">${str}</div>`;
+                    }
+                    if (str.includes("|") && str.includes("---")) {
+                      const lines = str.split("\n").filter(l => l.trim().startsWith("|"));
+                      if (lines.length >= 2) {
+                        const parseRow = (line) => line.split("|").slice(1, -1).map(c => c.trim());
+                        const headers = parseRow(lines[0]);
+                        const rows = lines.slice(2).map(parseRow);
+                        return `<div class="overflow-x-auto my-3 rounded-xl border border-slate-200 shadow-sm bg-white">
+                          <table class="w-full text-xs text-left border-collapse">
+                            <thead class="bg-indigo-50/70 text-indigo-900 uppercase font-bold tracking-wider border-b border-indigo-100">
+                              <tr>${headers.map(h => `<th class="px-4 py-3">${h}</th>`).join("")}</tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                              ${rows.map((r, i) => `<tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'} hover:bg-indigo-50/40 transition-colors">${r.map(c => `<td class="px-4 py-2.5 text-slate-700 font-medium">${c}</td>`).join("")}</tr>`).join("")}
+                            </tbody>
+                          </table>
+                        </div>`;
+                      }
+                    }
+                    if (str.startsWith("•") || str.startsWith("-")) {
+                      const rendered = str.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-slate-900">$1</strong>');
+                      return `<div class="flex items-start gap-2 mb-2 text-sm text-slate-700 leading-relaxed"><span class="text-indigo-500 font-bold mt-0.5">•</span><span>${rendered.replace(/^[\u2022\-]\s*/, '')}</span></div>`;
+                    }
+                    const rendered = str.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-slate-900">$1</strong>');
+                    return `<p class="mb-2 text-sm text-slate-700 leading-relaxed text-justify">${rendered}</p>`;
+                  })
                   .join("");
                 return `<div class="mb-8">${headingHtml}${contentHtml}</div>`;
               })
@@ -5202,12 +5548,70 @@ function openAddExpenseModal() {
       }
     }
 
+    // PyMuPDF Preset & Advanced Toggle Helpers
+    window.applyPyMuPDFPreset = function(preset) {
+      const modeEl = document.getElementById("pymupdf_mode");
+      const tblFmtEl = document.getElementById("pymupdf_table_format");
+      const tblStratEl = document.getElementById("pymupdf_table_strategy");
+      const tblEl = document.getElementById("pymupdf_extract_tables");
+      const hdEl = document.getElementById("pymupdf_detect_headings");
+      const listEl = document.getElementById("pymupdf_clean_lists");
+      const noiseEl = document.getElementById("pymupdf_filter_noise");
+      const metaEl = document.getElementById("pymupdf_extract_metadata");
+      if (!modeEl) return;
+
+      if (preset === "balanced") {
+        modeEl.value = "structured";
+        tblFmtEl.value = "markdown";
+        tblStratEl.value = "auto";
+        if (tblEl) tblEl.checked = true;
+        if (hdEl) hdEl.checked = true;
+        if (listEl) listEl.checked = true;
+        if (noiseEl) noiseEl.checked = true;
+        if (metaEl) metaEl.checked = true;
+      } else if (preset === "max_data") {
+        modeEl.value = "structured";
+        tblFmtEl.value = "html";
+        tblStratEl.value = "auto";
+        if (tblEl) tblEl.checked = true;
+        if (hdEl) hdEl.checked = true;
+        if (listEl) listEl.checked = true;
+        if (noiseEl) noiseEl.checked = false;
+        if (metaEl) metaEl.checked = true;
+      } else if (preset === "clean_text") {
+        modeEl.value = "plain_text";
+        tblFmtEl.value = "plain";
+        tblStratEl.value = "lines";
+        if (tblEl) tblEl.checked = false;
+        if (hdEl) hdEl.checked = true;
+        if (listEl) listEl.checked = true;
+        if (noiseEl) noiseEl.checked = true;
+        if (metaEl) metaEl.checked = false;
+      }
+    };
+
+    window.toggleExtractorAdvanced = function() {
+      const sec = document.getElementById("extractorAdvancedSection");
+      const icon = document.getElementById("extractorToggleIcon");
+      const txt = document.getElementById("extractorToggleText");
+      if (!sec) return;
+      if (sec.classList.contains("hidden")) {
+        sec.classList.remove("hidden");
+        if (icon) icon.style.transform = "rotate(180deg)";
+        if (txt) txt.innerText = "Compact";
+      } else {
+        sec.classList.add("hidden");
+        if (icon) icon.style.transform = "rotate(0deg)";
+        if (txt) txt.innerText = "Advanced Options";
+      }
+    };
+
     function openAddSRSModal() {
       const html = `
-                <form onsubmit="handleSRSUpload(event)" class="space-y-4">
+                <form onsubmit="handleSRSUpload(event)" class="space-y-4 max-h-[80vh] overflow-y-auto pr-1">
                     <div>
                         <label class="block text-sm font-semibold text-slate-700 mb-1">Document Title *</label>
-                        <input type="text" id="up_srs_title" required placeholder="e.g., Phase 2 API Specs" class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm">
+                        <input type="text" id="up_srs_title" required placeholder="e.g., Phase 2 API Specs & Data Models" class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm">
                     </div>
                     <div>
                         <label class="block text-sm font-semibold text-slate-700 mb-1">Version Iteration *</label>
@@ -5241,7 +5645,124 @@ function openAddExpenseModal() {
 
                         <div>
                             <label class="block text-sm font-medium text-slate-700 mb-1"><i data-lucide="align-left" class="w-4 h-4 inline mr-1 text-emerald-500"></i> Paste SRS Raw Text</label>
-                            <textarea id="up_srs_text" rows="5" placeholder="Paste the SRS document contents directly..." class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm resize-y"></textarea>
+                            <textarea id="up_srs_text" rows="4" placeholder="Paste the SRS document contents directly..." class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm resize-y"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- PyMuPDF Extraction Options Panel -->
+                    <div class="p-4 bg-gradient-to-br from-indigo-50/70 via-slate-50 to-purple-50/50 border border-indigo-100 rounded-xl space-y-3 shadow-sm">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span class="p-1.5 bg-indigo-600 text-white rounded-lg shadow-sm">
+                                    <i data-lucide="cpu" class="w-4 h-4"></i>
+                                </span>
+                                <div>
+                                    <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                                        PyMuPDF Extractor Engine
+                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">High Precision</span>
+                                    </h4>
+                                    <p class="text-[11px] text-slate-500">Customize how tables, headings, and data are extracted.</p>
+                                </div>
+                            </div>
+                            <button type="button" onclick="toggleExtractorAdvanced()" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 flex items-center gap-1 bg-white px-2.5 py-1 rounded-lg border border-indigo-100 shadow-2xs">
+                                <span id="extractorToggleText">Advanced Options</span>
+                                <i data-lucide="chevron-down" id="extractorToggleIcon" class="w-3.5 h-3.5 transition-transform duration-200"></i>
+                            </button>
+                        </div>
+
+                        <!-- Preset Dropdown -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
+                                <span>Extraction Profile Preset</span>
+                                <span class="text-[10px] text-slate-400">Quick selector</span>
+                            </label>
+                            <select id="pymupdf_preset" onchange="applyPyMuPDFPreset(this.value)" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 outline-none shadow-2xs focus:border-indigo-400 cursor-pointer">
+                                <option value="balanced" selected>⚡ Balanced / Recommended (Clean sections, tables & specs)</option>
+                                <option value="max_data">📊 Maximum Extraction (HTML tables, full metadata, strict grids)</option>
+                                <option value="clean_text">📝 Clean Text & Outline Only (Fast reading, skip tables)</option>
+                                <option value="custom">⚙️ Custom Parameters</option>
+                            </select>
+                        </div>
+
+                        <!-- Dropdowns Grid -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Document Output Mode</label>
+                                <select id="pymupdf_mode" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 outline-none shadow-2xs focus:border-indigo-400">
+                                    <option value="structured" selected>Structured Sections (Headings + Content)</option>
+                                    <option value="markdown">Clean GitHub Markdown (# Headings & Lists)</option>
+                                    <option value="key_value">Key-Value Specifications (Specs focus)</option>
+                                    <option value="plain_text">Plain Text (Exact layout preserved)</option>
+                                </select>
+                                <p class="text-[10px] text-slate-500 mt-0.5">Formats output as categorized sections or unified markdown.</p>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Table Output Format</label>
+                                <select id="pymupdf_table_format" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 outline-none shadow-2xs focus:border-indigo-400">
+                                    <option value="markdown" selected>Markdown Table (| Column | ... |)</option>
+                                    <option value="html">Interactive HTML Table (Bordered &lt;table&gt;)</option>
+                                    <option value="key_value">Key-Value Pairs (• Header: Value)</option>
+                                    <option value="plain">Aligned Plain Text Grid</option>
+                                </select>
+                                <p class="text-[10px] text-slate-500 mt-0.5">Styles matrices, pricing, and SLA tables detected in PDF.</p>
+                            </div>
+                        </div>
+
+                        <!-- Collapsible Advanced Section -->
+                        <div id="extractorAdvancedSection" class="hidden space-y-3 pt-2 border-t border-indigo-100/70">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Table Detection Strategy</label>
+                                <select id="pymupdf_table_strategy" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 outline-none shadow-2xs focus:border-indigo-400">
+                                    <option value="auto" selected>Auto-Detect (Lines & Aligned Whitespace)</option>
+                                    <option value="lines">Strict Gridlines (Explicit borders & boxes)</option>
+                                    <option value="text">Text Column Alignment (Borderless whitespace tables)</option>
+                                </select>
+                                <p class="text-[10px] text-slate-500 mt-0.5">Choose table search algorithm based on document layout.</p>
+                            </div>
+
+                            <!-- Checkbox Options with Explanations -->
+                            <div class="space-y-2 pt-1 bg-white p-3 rounded-lg border border-slate-200">
+                                <label class="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="pymupdf_extract_tables" checked class="rounded text-indigo-600 focus:ring-indigo-500 mt-0.5">
+                                    <div>
+                                        <span class="font-bold text-slate-800">Extract Tables & Data Matrices</span>
+                                        <p class="text-[10px] text-slate-500">Detects grids, pricing, and specifications and formats them cleanly.</p>
+                                    </div>
+                                </label>
+
+                                <label class="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="pymupdf_detect_headings" checked class="rounded text-indigo-600 focus:ring-indigo-500 mt-0.5">
+                                    <div>
+                                        <span class="font-bold text-slate-800">Font-Aware Heading Detection</span>
+                                        <p class="text-[10px] text-slate-500">Uses font sizes and bold styles to discover sections (e.g. 1.0 Scope, 2.1 Architecture).</p>
+                                    </div>
+                                </label>
+
+                                <label class="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="pymupdf_clean_lists" checked class="rounded text-indigo-600 focus:ring-indigo-500 mt-0.5">
+                                    <div>
+                                        <span class="font-bold text-slate-800">Preserve Lists & Bullet Points</span>
+                                        <p class="text-[10px] text-slate-500">Maintains bullet points (•, -, *) and numbered lists as distinct items.</p>
+                                    </div>
+                                </label>
+
+                                <label class="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="pymupdf_filter_noise" checked class="rounded text-indigo-600 focus:ring-indigo-500 mt-0.5">
+                                    <div>
+                                        <span class="font-bold text-slate-800">Filter Margin Noise & Page Numbers</span>
+                                        <p class="text-[10px] text-slate-500">Filters running headers, footers, and page numbers from document edges.</p>
+                                    </div>
+                                </label>
+
+                                <label class="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="pymupdf_extract_metadata" checked class="rounded text-indigo-600 focus:ring-indigo-500 mt-0.5">
+                                    <div>
+                                        <span class="font-bold text-slate-800">Include Document Metadata Header</span>
+                                        <p class="text-[10px] text-slate-500">Includes Title, Author, Page Count, Creation Date, and Encryption info.</p>
+                                    </div>
+                                </label>
+                            </div>
                         </div>
                     </div>
 
@@ -5266,7 +5787,7 @@ function openAddExpenseModal() {
       const btn = document.getElementById("btnSubmitSRS");
       const originalText = btn.innerHTML;
       btn.innerHTML =
-        '<i data-lucide="loader-2" class="w-4 h-4 mr-2 animate-spin"></i> Processing...';
+        '<i data-lucide="loader-2" class="w-4 h-4 mr-2 animate-spin"></i> Processing with PyMuPDF...';
       btn.disabled = true;
       document.getElementById("srsErrorBanner").classList.add("hidden");
       lucide.createIcons();
@@ -5299,21 +5820,29 @@ function openAddExpenseModal() {
         document.getElementById("up_srs_version").value,
       );
 
+      // PyMuPDF Extractor options from UI
+      formData.append("extract_mode", document.getElementById("pymupdf_mode") ? document.getElementById("pymupdf_mode").value : "structured");
+      formData.append("table_format", document.getElementById("pymupdf_table_format") ? document.getElementById("pymupdf_table_format").value : "markdown");
+      formData.append("table_strategy", document.getElementById("pymupdf_table_strategy") ? document.getElementById("pymupdf_table_strategy").value : "auto");
+      formData.append("extract_tables", document.getElementById("pymupdf_extract_tables") ? document.getElementById("pymupdf_extract_tables").checked : true);
+      formData.append("detect_headings", document.getElementById("pymupdf_detect_headings") ? document.getElementById("pymupdf_detect_headings").checked : true);
+      formData.append("clean_lists", document.getElementById("pymupdf_clean_lists") ? document.getElementById("pymupdf_clean_lists").checked : true);
+      formData.append("filter_noise", document.getElementById("pymupdf_filter_noise") ? document.getElementById("pymupdf_filter_noise").checked : true);
+      formData.append("extract_metadata", document.getElementById("pymupdf_extract_metadata") ? document.getElementById("pymupdf_extract_metadata").checked : true);
+
       if (fileInput) formData.append("file", fileInput);
       if (linkInput) formData.append("cloud_link", linkInput);
       if (textInput) formData.append("srs_text", textInput);
 
       try {
-        // Notice we are using the new Uploads endpoint, not the raw JSON endpoint
         await apiFetch("/uploads/srs/", {
           method: "POST",
-          body: formData, // Using FormData for multipart/form-data upload
+          body: formData,
         });
 
-        showToast("Document uploaded and parsed successfully!", "success");
+        showToast("Document uploaded and parsed successfully with PyMuPDF!", "success");
         closeModal();
 
-        // Detach the background refresh to allow the modal to close smoothly
         setTimeout(() => {
           openProjectDetails(p.id);
         }, 300);
@@ -6322,8 +6851,9 @@ function openAddExpenseModal() {
                                 <input type="number" id="p_budget" value="${p && p.budget ? p.budget : "0"}" step="0.01" min="0" required class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm blur-financial">
                             </div>
                             <div>
-                                <label class="block text-sm font-semibold text-slate-700 mb-1">Client Cost (₹)</label>
-                                <input type="number" id="p_client_cost" value="${p && p.client_cost ? p.client_cost : "0"}" step="0.01" min="0" class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm blur-financial">
+                                <label id="p_client_cost_label" class="block text-sm font-semibold text-slate-700 mb-1">Client Cost (₹)</label>
+                                <input type="number" id="p_client_cost" value="${p ? (p.agreed_cap !== undefined ? p.agreed_cap : (p.client_cost || "0")) : "0"}" step="0.01" min="0" class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm blur-financial">
+                                <p id="p_client_cost_hint" class="text-[11px] text-slate-500 mt-1">Fixed price contract value or optional ceiling quote.</p>
                             </div>
 
                         </div>
@@ -6375,11 +6905,17 @@ function openAddExpenseModal() {
                              </div>
                             <div>
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Billing / Cost Type</label>
+                                ${(function () {
+                                  const resolvedMode = p ? window.resolveProjectBillingMode(p) : "Internal / Non-Billable";
+                                  return `
                                 <select id="p_cost_type" onchange="toggleBillingFields()" class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm">
-                                    <option value="Fixed Price" ${p && p.cost_type === "Fixed Price" ? "selected" : ""}>Fixed Price</option>
-                                    <option value="Time & Material" ${p && (p.cost_type === "Time & Material" || p.cost_type === "Time and Material" || p.cost_type === "Monthly Retainer" || p.cost_type === "Hourly Billing") ? "selected" : ""}>Time & Material</option>
-                                    <option value="Internal / Non-Billable" ${(p && p.cost_type === "Internal / Non-Billable") || !p || !p.cost_type ? "selected" : ""}>Internal / Non-Billable</option>
+                                    <option value="Fixed Price" ${resolvedMode === "Fixed Price" ? "selected" : ""}>Fixed Price</option>
+                                    <option value="Recurring Retainer" ${resolvedMode === "Recurring Retainer" ? "selected" : ""}>Recurring Retainer (Flat Periodic)</option>
+                                    <option value="Hourly (Time & Material)" ${resolvedMode === "Hourly (Time & Material)" ? "selected" : ""}>Hourly (Time & Material)</option>
+                                    <option value="Internal / Non-Billable" ${resolvedMode === "Internal / Non-Billable" ? "selected" : ""}>Internal / Non-Billable</option>
                                 </select>
+                                  `;
+                                })()}
                             </div>
                             <div id="billing_fields_container" class="col-span-full"></div>
                             
@@ -6604,12 +7140,18 @@ function openAddExpenseModal() {
     window.toggleBillingFields = function () {
       const type = document.getElementById("p_cost_type").value;
       const container = document.getElementById("billing_fields_container");
+      const costLabelEl = document.getElementById("p_client_cost_label");
+      const costHintEl = document.getElementById("p_client_cost_hint");
+      const costInputEl = document.getElementById("p_client_cost");
       if (!container) return;
 
       const p = window._currentEditingProject || state.activeProject;
       let html = "";
 
       if (type === "Fixed Price") {
+        if (costLabelEl) costLabelEl.innerText = "Client Cost (₹) — Agreed Contract Value *";
+        if (costHintEl) costHintEl.innerText = "Fixed amount owed by client regardless of internal hours.";
+        if (costInputEl) costInputEl.disabled = false;
         html = `
           <div class="grid grid-cols-2 gap-4 mt-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
               <div>
@@ -6622,7 +7164,11 @@ function openAddExpenseModal() {
               </div>
           </div>
         `;
-      } else if (type === "Monthly Retainer" || type === "Time & Material" || type === "Time and Material" || type === "Hourly Billing") {
+      } else if (type === "Recurring Retainer" || type === "Monthly Retainer" || type === "Time & Material" || type === "Time and Material") {
+        if (costLabelEl) costLabelEl.innerText = "Contract Cap / Quote (₹, Optional)";
+        if (costHintEl) costHintEl.innerText = "Leave 0 for ongoing retainer. Actual billing is driven by the periodic fee below.";
+        if (costInputEl) costInputEl.disabled = false;
+
         let fmtDate = "";
         if (p && p.next_billing_date && p.next_billing_date !== "N/A") {
           fmtDate = p.next_billing_date;
@@ -6633,23 +7179,22 @@ function openAddExpenseModal() {
         }
         const currentCycle = p ? (p.billing_cycle || "Monthly") : "Monthly";
         const currentInterval = p ? (p.billing_interval_days || 30) : 30;
-        const isStandard = ["Hourly","Weekly","15 Days","Monthly","Yearly"].some(c => currentCycle.includes(c)) || [1, 7, 15, 30, 365].includes(currentInterval);
+        const isStandard = ["Weekly", "15 Days", "Monthly", "Yearly"].some(c => currentCycle.includes(c)) || [7, 15, 30, 365].includes(currentInterval);
 
         html = `
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
               <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1">Payment Schedule / Recurrence *</label>
                   <select id="p_billing_recurrence" onchange="window.toggleCustomIntervalField(this.value)" class="input-field w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg outline-none text-xs shadow-sm">
-                      <option value="Monthly" ${currentCycle.includes("Monthly") || currentInterval === 30 ? "selected" : ""}>Monthly (30 Days)</option>
-                      <option value="Hourly" ${currentCycle.includes("Hourly") || currentInterval === 1 ? "selected" : ""}>Hourly (1 Day / Logged Hours)</option>
+                      <option value="Monthly" ${currentCycle.includes("Monthly") || currentInterval === 30 ? "selected" : ""}>Monthly (1 Month)</option>
                       <option value="Weekly" ${currentCycle.includes("Weekly") || currentInterval === 7 ? "selected" : ""}>Weekly (7 Days)</option>
                       <option value="15 Days" ${currentCycle.includes("15") || currentInterval === 15 ? "selected" : ""}>15 Days (Bi-weekly)</option>
-                      <option value="Yearly" ${currentCycle.includes("Yearly") || currentInterval === 365 ? "selected" : ""}>Yearly (365 Days)</option>
-                      <option value="Custom Date" ${!isStandard ? "selected" : ""}>Custom Date</option>
+                      <option value="Yearly" ${currentCycle.includes("Yearly") || currentInterval === 365 ? "selected" : ""}>Yearly (12 Months)</option>
+                      <option value="Custom Date" ${!isStandard ? "selected" : ""}>Custom Interval</option>
                   </select>
               </div>
               <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Billing Rate (₹) *</label>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Retainer Fee per Cycle (₹) *</label>
                   <input type="number" step="0.01" min="0" id="p_billing_rate_input" value="${p ? p.billing_rate || 0 : 0}" class="input-field w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg outline-none text-xs shadow-sm blur-financial">
               </div>
               <div>
@@ -6666,7 +7211,60 @@ function openAddExpenseModal() {
               </div>
           </div>
         `;
+      } else if (type === "Hourly (Time & Material)" || type === "Hourly Billing") {
+        if (costLabelEl) costLabelEl.innerText = "Estimated Quote / Cap (₹, Optional)";
+        if (costHintEl) costHintEl.innerText = "Reference quote/cap only. Actual client billing = Σ (Logged Hours × Employee Billing Rate).";
+        if (costInputEl) costInputEl.disabled = false;
+
+        let fmtDate = "";
+        if (p && p.next_billing_date && p.next_billing_date !== "N/A") {
+          fmtDate = p.next_billing_date;
+        }
+        let fmtTime = "09:00";
+        if (p && p.next_billing_time && p.next_billing_time !== "N/A") {
+          fmtTime = p.next_billing_time;
+        }
+        const currentCycle = p ? (p.billing_cycle || "Weekly") : "Weekly";
+        const currentInterval = p ? (p.billing_interval_days || 7) : 7;
+        const isLegacyHourly = currentCycle.includes("Hourly");
+        const isStandard = ["Hourly", "Weekly", "15 Days", "Monthly", "Yearly"].some(c => currentCycle.includes(c)) || [1, 7, 15, 30, 365].includes(currentInterval);
+
+        html = `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3 p-3 bg-indigo-50/40 border border-indigo-200/70 rounded-lg">
+              <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Invoicing Frequency *</label>
+                  <select id="p_billing_recurrence" onchange="window.toggleCustomIntervalField(this.value)" class="input-field w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg outline-none text-xs shadow-sm">
+                      <option value="Weekly" ${currentCycle.includes("Weekly") || currentInterval === 7 ? "selected" : ""}>Weekly (7 Days)</option>
+                      <option value="15 Days" ${currentCycle.includes("15") || currentInterval === 15 ? "selected" : ""}>15 Days (Bi-weekly)</option>
+                      <option value="Monthly" ${currentCycle.includes("Monthly") || currentInterval === 30 ? "selected" : ""}>Monthly (1 Month)</option>
+                      <option value="Yearly" ${currentCycle.includes("Yearly") || currentInterval === 365 ? "selected" : ""}>Yearly (12 Months)</option>
+                      ${isLegacyHourly ? `<option value="Hourly" selected>Daily Rollup (Legacy Hourly)</option>` : ""}
+                      <option value="Custom Date" ${!isStandard ? "selected" : ""}>Custom Interval</option>
+                  </select>
+              </div>
+              <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Fallback Hourly Rate (₹/hr, Optional)</label>
+                  <input type="number" step="0.01" min="0" id="p_billing_rate_input" value="${p ? p.billing_rate || 0 : 0}" class="input-field w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg outline-none text-xs shadow-sm blur-financial">
+                  <p class="text-[10px] text-slate-500 mt-1">Primary billing uses each member's rate in Team &amp; Assignments. Applies only if a member has ₹0 set.</p>
+              </div>
+              <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Next Invoice Rollup Date *</label>
+                  <input type="date" id="p_next_billing_date_input" value="${fmtDate}" class="input-field w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg outline-none text-xs shadow-sm">
+              </div>
+              <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Next Invoice Time *</label>
+                  <input type="time" id="p_next_billing_time_input" value="${fmtTime}" class="input-field w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg outline-none text-xs shadow-sm">
+              </div>
+              <div id="custom_interval_container" class="${!isStandard ? "" : "hidden"}">
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Repeat Every (Days) *</label>
+                  <input type="number" min="1" max="1000" id="p_billing_interval_input" value="${currentInterval}" placeholder="e.g. 10, 45, 90" class="input-field w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg outline-none text-xs shadow-sm">
+              </div>
+          </div>
+        `;
       } else {
+        if (costLabelEl) costLabelEl.innerText = "Client Cost (₹) — Internal Project";
+        if (costHintEl) costHintEl.innerText = "Non-billable internal initiative (tracks internal cost & budget only).";
+        if (costInputEl) costInputEl.disabled = true;
         html = "";
       }
 
@@ -6830,7 +7428,7 @@ function openAddExpenseModal() {
             const cycle = document.getElementById("p_billing_cycle_input").value;
             const kind = document.getElementById("p_payment_kind_input").value;
             return kind ? `${cycle} | ${kind}` : cycle;
-          } else if (type === "Monthly Retainer" || type === "Time & Material" || type === "Time and Material" || type === "Hourly Billing") {
+          } else if (["Recurring Retainer", "Hourly (Time & Material)", "Monthly Retainer", "Time & Material", "Time and Material", "Hourly Billing"].includes(type)) {
             const recEl = document.getElementById("p_billing_recurrence");
             return recEl ? recEl.value : "Monthly";
           }
@@ -6838,7 +7436,7 @@ function openAddExpenseModal() {
         })(),
         billing_interval_days: (function () {
           const type = document.getElementById("p_cost_type").value;
-          if (type === "Monthly Retainer" || type === "Time & Material" || type === "Time and Material" || type === "Hourly Billing") {
+          if (["Recurring Retainer", "Hourly (Time & Material)", "Monthly Retainer", "Time & Material", "Time and Material", "Hourly Billing"].includes(type)) {
             const recEl = document.getElementById("p_billing_recurrence");
             const recVal = recEl ? recEl.value : "Monthly";
             if (recVal === "Yearly") return 365;
@@ -6863,7 +7461,7 @@ function openAddExpenseModal() {
         })(),
         next_billing_date: (function () {
           const type = document.getElementById("p_cost_type").value;
-          if (type === "Monthly Retainer" || type === "Time & Material" || type === "Time and Material" || type === "Hourly Billing") {
+          if (["Recurring Retainer", "Hourly (Time & Material)", "Monthly Retainer", "Time & Material", "Time and Material", "Hourly Billing"].includes(type)) {
             const el = document.getElementById("p_next_billing_date_input");
             return el && el.value ? el.value : "N/A";
           }
@@ -6871,7 +7469,7 @@ function openAddExpenseModal() {
         })(),
         next_billing_time: (function () {
           const type = document.getElementById("p_cost_type").value;
-          if (type === "Monthly Retainer" || type === "Time & Material" || type === "Time and Material" || type === "Hourly Billing") {
+          if (["Recurring Retainer", "Hourly (Time & Material)", "Monthly Retainer", "Time & Material", "Time and Material", "Hourly Billing"].includes(type)) {
             const el = document.getElementById("p_next_billing_time_input");
             return el && el.value ? el.value : "09:00";
           }
@@ -7043,10 +7641,12 @@ function openAddExpenseModal() {
 
     async function executeDeleteProject(id) {
       const btn = document.getElementById("btnConfirmDelete");
-      btn.innerHTML =
-        '<i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i>';
-      btn.disabled = true;
-      lucide.createIcons();
+      if (btn) {
+        btn.innerHTML =
+          '<i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i>';
+        btn.disabled = true;
+        lucide.createIcons();
+      }
 
       try {
         await apiFetch(`/projects/delete/${id}`, { method: "DELETE" });
@@ -7087,6 +7687,10 @@ function openAddExpenseModal() {
         }
       }
     }
+
+    window.confirmDeleteProject = confirmDeleteProject;
+    window.deleteProject = confirmDeleteProject;
+    window.executeDeleteProject = executeDeleteProject;
 
     function confirmDeleteEmployee(id) {
       const emp = state.allEmployees.find(e => e.id === id);

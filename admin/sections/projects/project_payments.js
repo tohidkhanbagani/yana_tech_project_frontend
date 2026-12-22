@@ -60,6 +60,9 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2.5 relative z-10">
+                    <button onclick="openTransactionImportModal()" class="px-3.5 py-2 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer" title="Import transactions from Vyapar, MyBillBook, Excel, or CSV">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Import Excel / CSV
+                    </button>
                     <button onclick="openUniversalAddReceivableModal()" class="px-3.5 py-2 bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-2 cursor-pointer">
                         <i data-lucide="plus-circle" class="w-4 h-4 text-indigo-600"></i> Set Up Receivable
                     </button>
@@ -83,8 +86,10 @@
                         </div>
                     </div>
                     <div class="text-2xl font-black text-slate-800 tracking-tight blur-financial">${formatCurrency(summary.total_contract_value)}</div>
-                    <div class="flex items-center gap-1.5 mt-2 text-[11px] text-slate-500 font-medium">
-                        <span class="text-indigo-600 font-bold">${(state.allProjects || []).filter(p => p.cost_type !== "Internal / Non-Billable").length}</span> Billable Active Projects
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-2 text-[11px] text-slate-500 font-medium">
+                        <span><span class="text-indigo-600 font-bold">${(state.allProjects || []).filter(p => p.cost_type && p.cost_type !== "Internal / Non-Billable" && p.cost_type !== "Internal").length}</span> Billable Active</span>
+                        ${parseFloat(summary.total_unbilled_wip || 0) > 0 ? `<span class="text-amber-600 font-bold blur-financial">• WIP: ${formatCurrency(summary.total_unbilled_wip)}</span>` : ""}
+                        ${parseFloat(summary.total_project_expenses || 0) > 0 ? `<span class="text-rose-600 font-semibold blur-financial">• Burn: ${formatCurrency(summary.total_project_expenses)}</span>` : ""}
                     </div>
                 </div>
 
@@ -245,11 +250,12 @@
             const matchesClient = window.universalPaymentState.selectedClient === "ALL" || p.client === window.universalPaymentState.selectedClient;
 
             let matchesCostType = true;
-            if (window.universalPaymentState.selectedCostType === "Fixed Price") matchesCostType = p.cost_type === "Fixed Price";
+            const resolvedMode = window.resolveProjectBillingMode ? window.resolveProjectBillingMode(p) : (p.billing_mode || p.cost_type);
+            if (window.universalPaymentState.selectedCostType === "Fixed Price") matchesCostType = resolvedMode === "Fixed Price";
             else if (window.universalPaymentState.selectedCostType === "Time & Material") {
-                matchesCostType = ["Time & Material", "Time and Material", "Monthly Retainer", "Hourly Billing"].includes(p.cost_type);
+                matchesCostType = resolvedMode === "Recurring Retainer" || resolvedMode === "Hourly (Time & Material)";
             } else if (window.universalPaymentState.selectedCostType === "Internal") {
-                matchesCostType = p.cost_type === "Internal" || p.cost_type === "Internal / Non-Billable";
+                matchesCostType = resolvedMode === "Internal / Non-Billable";
             }
 
             return matchesSearch && matchesProject && matchesClient && matchesCostType;
@@ -281,8 +287,21 @@
                     </thead>
                     <tbody>
                         ${filtered.map(p => {
-                            const isRetainer = ["Time & Material", "Time and Material", "Monthly Retainer", "Hourly Billing"].includes(p.cost_type);
-                            const percentCollected = p.client_cost > 0 ? Math.min(100, Math.round((p.total_paid / p.client_cost) * 100)) : 0;
+                            const resolvedMode = window.resolveProjectBillingMode ? window.resolveProjectBillingMode(p) : (p.billing_mode || p.cost_type);
+                            const isRetainer = resolvedMode === "Recurring Retainer";
+                            const isHourlyTM = resolvedMode === "Hourly (Time & Material)";
+                            const isScheduled = isRetainer || isHourlyTM;
+                            const effectiveVal = parseFloat(p.client_cost || 0);
+                            const percentCollected = effectiveVal > 0 ? Math.min(100, Math.round((p.total_paid / effectiveVal) * 100)) : 0;
+                            const badgeLabel = isHourlyTM ? "Hourly T&M" : isRetainer ? "Retainer" : (p.cost_type || "Fixed Price");
+                            const badgeCls = isHourlyTM
+                                ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                : isRetainer
+                                    ? "bg-purple-50 text-purple-700 border border-purple-200"
+                                    : "bg-blue-50 text-blue-700 border border-blue-200";
+                            const hasCap = isScheduled && parseFloat(p.agreed_cap || 0) > 0;
+                            const wipAmt = parseFloat(p.unbilled_wip || 0);
+                            const totalExp = parseFloat(p.total_expenses || 0);
 
                             return `
                                 <tr class="transition-colors group hover:bg-slate-50">
@@ -292,15 +311,19 @@
                                             <span>${p.name}</span>
                                             <i data-lucide="external-link" class="w-3 h-3 text-slate-400"></i>
                                         </a>
+                                        ${totalExp > 0 ? `<div class="text-[10px] text-slate-400 font-medium mt-0.5 blur-financial">Burn: ${formatCurrency(totalExp)}</div>` : ""}
                                     </td>
                                     <td class="text-slate-600 text-xs">${p.client || 'N/A'}</td>
                                     <td>
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${isRetainer ? 'bg-purple-50 text-purple-700 border border-purple-200' : 'bg-blue-50 text-blue-700 border border-blue-200'}">
-                                            ${p.cost_type || 'Fixed Price'}
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${badgeCls}">
+                                            ${badgeLabel}
                                         </span>
                                     </td>
                                     <td>
-                                        ${isRetainer ? `
+                                        ${isHourlyTM ? `
+                                            <span class="font-bold text-indigo-700 text-xs">Emp Rates</span>
+                                            <span class="text-[10px] text-slate-400 uppercase block">/${p.billing_cycle || 'Monthly'}${parseFloat(p.billing_rate || 0) > 0 ? ` • ${formatCurrency(p.billing_rate)} fb` : ""}</span>
+                                        ` : isRetainer ? `
                                             <span class="font-bold text-emerald-600 text-xs blur-financial">${formatCurrency(p.billing_rate)}</span>
                                             <span class="text-[10px] text-slate-400 uppercase">/${p.billing_cycle || 'Monthly'}</span>
                                         ` : `
@@ -308,7 +331,7 @@
                                         `}
                                     </td>
                                     <td>
-                                        ${isRetainer && p.next_billing_date && p.next_billing_date !== 'N/A' ? `
+                                        ${isScheduled && p.next_billing_date && p.next_billing_date !== 'N/A' ? `
                                             <span class="font-mono text-xs font-bold text-slate-700 flex items-center gap-1">
                                                 <i data-lucide="clock" class="w-3 h-3 text-indigo-500"></i>
                                                 ${new Date(p.next_billing_date).toLocaleDateString()}
@@ -317,7 +340,11 @@
                                             <span class="text-slate-400 text-xs italic">N/A</span>
                                         `}
                                     </td>
-                                    <td class="font-bold text-slate-800 text-xs blur-financial">${formatCurrency(p.client_cost)}</td>
+                                    <td class="font-bold text-slate-800 text-xs">
+                                        <div class="blur-financial">${formatCurrency(effectiveVal)}</div>
+                                        ${wipAmt > 0 ? `<div class="text-[10px] text-amber-600 font-semibold blur-financial">WIP: ${formatCurrency(wipAmt)}</div>` : ""}
+                                        ${hasCap ? `<div class="text-[10px] text-slate-400 font-medium blur-financial">Cap: ${formatCurrency(p.agreed_cap)}</div>` : ""}
+                                    </td>
                                     <td>
                                         <div class="w-40">
                                             <div class="flex justify-between text-[10px] font-bold mb-1">
@@ -1255,6 +1282,510 @@
         document.body.removeChild(link);
         showToast("Payments report exported successfully", "success");
     };
+
+    // =========================================================================
+    // MODAL: AI Excel & CSV Financial Transactions Importer (PRB-103)
+    // =========================================================================
+    window.transImportState = {
+        file: null,
+        data: null,
+        selectedIds: new Set(),
+        autoCreateClients: true,
+        step: "upload",
+        commitResult: null
+    };
+
+    window.openTransactionImportModal = function (initialData = null) {
+        if (initialData) {
+            const selected = new Set();
+            (initialData.entries || []).forEach(e => {
+                if (e.selected_by_default) selected.add(e.temp_id);
+            });
+            window.transImportState = {
+                file: { name: initialData.filename || "Imported Spreadsheet" },
+                data: initialData,
+                selectedIds: selected,
+                autoCreateClients: true,
+                step: "preview",
+                commitResult: null
+            };
+        } else {
+            window.transImportState = {
+                file: null,
+                data: null,
+                selectedIds: new Set(),
+                autoCreateClients: true,
+                step: "upload",
+                commitResult: null
+            };
+        }
+        openModal("AI Financial Transactions Importer", renderTransImportModalHtml());
+        const content = document.getElementById("modal-content");
+        if (content) {
+            content.classList.remove("max-w-2xl", "max-w-3xl", "max-w-4xl");
+            content.classList.add("max-w-6xl", "w-full");
+        }
+        if (window.lucide) lucide.createIcons();
+    };
+
+    window.updateTransImportModalContent = updateTransImportModalContent;
+
+    window.resetTransactionImport = function () {
+        window.transImportState.step = "upload";
+        window.transImportState.file = null;
+        window.transImportState.data = null;
+        window.transImportState.selectedIds = new Set();
+        updateTransImportModalContent();
+    };
+
+    function updateTransImportModalContent() {
+        const content = document.getElementById("modal-content");
+        if (content) {
+            content.classList.remove("max-w-2xl", "max-w-3xl", "max-w-4xl");
+            content.classList.add("max-w-6xl", "w-full");
+        }
+        const modalContainer = document.querySelector("#modal-content > div:last-child");
+        if (modalContainer) {
+            modalContainer.innerHTML = renderTransImportModalHtml();
+            if (window.lucide) lucide.createIcons();
+        }
+    }
+
+    function renderTransImportModalHtml() {
+        const s = window.transImportState;
+        if (s.step === "upload") return renderTransUploadStepHtml();
+        if (s.step === "analyzing") return renderTransAnalyzingStepHtml();
+        if (s.step === "preview") return renderTransPreviewStepHtml();
+        if (s.step === "success") return renderTransSuccessStepHtml();
+        return "";
+    }
+
+    // Step 1: Upload Step
+    function renderTransUploadStepHtml() {
+        return `
+            <div class="space-y-5">
+                <div class="bg-indigo-50/70 border border-indigo-100 rounded-2xl p-4 flex items-start gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <i data-lucide="sparkles" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-sm font-black text-slate-900">Automated Accounting & Billing Spreadsheet Importer</h4>
+                        <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                            Upload your sales, customer payments, or transaction ledgers exported from <strong>Vyapar App</strong>, <strong>MyBillBook</strong>, <strong>Tally</strong>, or custom <strong>Excel (.xlsx, .xls)</strong> and <strong>CSV (.csv)</strong> files. The AI engine parses column structures, profiles financial distributions, cross-references clients, and alerts you to potential duplicate payments before committing to the database.
+                        </p>
+                    </div>
+                </div>
+
+                <div id="transDropZone"
+                     onclick="document.getElementById('transImportFileInput').click()"
+                     ondragover="event.preventDefault(); this.classList.add('border-indigo-600', 'bg-indigo-50/40');"
+                     ondragleave="this.classList.remove('border-indigo-600', 'bg-indigo-50/40');"
+                     ondrop="event.preventDefault(); this.classList.remove('border-indigo-600', 'bg-indigo-50/40'); if(event.dataTransfer.files.length) handleTransFileSelected(event.dataTransfer.files[0]);"
+                     class="border-2 border-dashed border-slate-300 hover:border-indigo-500 hover:bg-slate-50/70 rounded-2xl p-8 text-center cursor-pointer transition-all group">
+                    <input type="file" id="transImportFileInput" accept=".xlsx,.xls,.csv" onchange="if(this.files.length) handleTransFileSelected(this.files[0]);" class="hidden">
+                    <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+                        <i data-lucide="upload-cloud" class="w-7 h-7"></i>
+                    </div>
+                    <h5 class="text-sm font-black text-slate-800">Choose a file or drag & drop here</h5>
+                    <p class="text-xs text-slate-400 mt-1">Supports Excel (.xlsx, .xls) and CSV (.csv) up to 20MB</p>
+                    <div class="inline-flex items-center gap-2 mt-4 px-3 py-1 rounded-full bg-slate-100 text-[10px] font-bold text-slate-600 border border-slate-200">
+                        <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i> Zero Accidental Writes &bull; Two-Phase Approval Guaranteed
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-500 pt-2 border-t border-slate-100">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="check" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                        <span>Auto-detects Sales vs. Payments</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="check" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                        <span>Provisions Missing Client Profiles</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="check" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                        <span>Flags Duplicate Voucher/Refs</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    // Step 2: Analyzing Loading State
+    function renderTransAnalyzingStepHtml() {
+        return `
+            <div class="py-12 flex flex-col items-center justify-center space-y-4 text-center">
+                <div class="w-14 h-14 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+                <div>
+                    <h4 class="text-base font-black text-slate-900">AI Analyzing Financial Spreadsheet...</h4>
+                    <p class="text-xs text-slate-500 mt-1 max-w-md">
+                        Computing column-level statistical fingerprints, categorizing invoices and realized inflows, cross-referencing party accounts with clients, and screening for duplicate entries...
+                    </p>
+                </div>
+                <span class="text-[10px] font-mono font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200 animate-pulse">
+                    Parsing: ${window.transImportState.file?.name || 'File'}
+                </span>
+            </div>
+        `;
+    }
+
+    // Handle File Pick & Trigger API Analysis
+    window.handleTransFileSelected = async function (file) {
+        if (!file) return;
+        const fname = file.name.toLowerCase();
+        if (!fname.endsWith('.xlsx') && !fname.endsWith('.xls') && !fname.endsWith('.csv')) {
+            showToast("Invalid format. Please select an .xlsx, .xls, or .csv file.", "error");
+            return;
+        }
+
+        window.transImportState.file = file;
+        window.transImportState.step = "analyzing";
+        updateTransImportModalContent();
+
+        try {
+            const formData = new FormData();
+            formData.append("file", file);
+
+            const data = await apiFetch("/projects/transactions/analyze", {
+                method: "POST",
+                body: formData
+            });
+
+            window.transImportState.data = data;
+            window.transImportState.step = "preview";
+
+            const selected = new Set();
+            (data.entries || []).forEach(e => {
+                if (e.selected_by_default) {
+                    selected.add(e.temp_id);
+                }
+            });
+            window.transImportState.selectedIds = selected;
+            updateTransImportModalContent();
+            showToast(`Analysis complete: ${data.summary?.total_rows || 0} transactions reconciled.`, "success");
+
+        } catch (err) {
+            console.error("Transaction file analysis error:", err);
+            showToast(err.message || "Failed to parse file", "error");
+            window.transImportState.step = "upload";
+            updateTransImportModalContent();
+        }
+    };
+
+    // Step 3: Interactive Preview Ledger
+    function renderTransPreviewStepHtml() {
+        const s = window.transImportState;
+        const d = s.data || {};
+        const sum = d.summary || {};
+        const entries = d.entries || [];
+        const profiles = d.column_profiles || {};
+
+        const totalVol = (sum.total_payments_amount || 0) + (sum.total_invoices_amount || 0);
+        const formatNumber = n => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        return `
+            <div class="space-y-4">
+                <!-- Top KPI Ribbon -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="bg-indigo-50/70 border border-indigo-200/80 rounded-xl p-3">
+                        <span class="text-[9px] font-black uppercase text-indigo-700 tracking-wider">Total Volume</span>
+                        <h4 class="text-lg font-black text-slate-900 mt-0.5">₹${formatNumber(totalVol)}</h4>
+                        <p class="text-[10px] text-slate-500 font-medium">${sum.total_rows || 0} Total Entries</p>
+                    </div>
+                    <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-3">
+                        <span class="text-[9px] font-black uppercase text-emerald-700 tracking-wider">Inflows (Payments)</span>
+                        <h4 class="text-lg font-black text-emerald-600 mt-0.5">₹${formatNumber(sum.total_payments_amount)}</h4>
+                        <p class="text-[10px] text-slate-500 font-medium">${sum.total_payments_count || 0} Payments</p>
+                    </div>
+                    <div class="bg-blue-50/70 border border-blue-200/80 rounded-xl p-3">
+                        <span class="text-[9px] font-black uppercase text-blue-700 tracking-wider">Invoices (Receivables)</span>
+                        <h4 class="text-lg font-black text-blue-600 mt-0.5">₹${formatNumber(sum.total_invoices_amount)}</h4>
+                        <p class="text-[10px] text-slate-500 font-medium">${sum.total_invoices_count || 0} Invoices</p>
+                    </div>
+                    <div class="bg-purple-50/70 border border-purple-200/80 rounded-xl p-3">
+                        <span class="text-[9px] font-black uppercase text-purple-700 tracking-wider">New Clients</span>
+                        <h4 class="text-lg font-black text-purple-700 mt-0.5">${sum.new_clients_count || 0} Clients</h4>
+                        <p class="text-[10px] text-slate-500 font-medium">To auto-provision</p>
+                    </div>
+                </div>
+
+                <!-- Duplicate Alert Banner (if any) -->
+                ${sum.potential_duplicates_count > 0 ? `
+                    <div class="px-3.5 py-2.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between text-xs text-amber-900">
+                        <div class="flex items-center gap-2 font-semibold">
+                            <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0"></i>
+                            <span><strong>${sum.potential_duplicates_count} Potential Duplicate Transactions</strong> detected. They have been unselected by default to protect financial integrity.</span>
+                        </div>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-900 uppercase">Review Carefully</span>
+                    </div>
+                ` : ''}
+
+                <!-- Column Fingerprint & Categorical Metadata Insights -->
+                <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-slate-400 font-bold">Detected Fingerprint:</span>
+                        ${profiles.transaction_type?.distribution ? `
+                            <span class="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700">
+                                Types: ${Object.entries(profiles.transaction_type.distribution).map(([k, v]) => `${k} (${v})`).join(', ')}
+                            </span>
+                        ` : ''}
+                        ${profiles.payment_method?.distribution ? `
+                            <span class="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700">
+                                Modes: ${Object.entries(profiles.payment_method.distribution).map(([k, v]) => `${k} (${v})`).join(', ')}
+                            </span>
+                        ` : ''}
+                    </div>
+                    <div>
+                        <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="transAutoClientsCheck" ${s.autoCreateClients ? 'checked' : ''} onchange="window.transImportState.autoCreateClients = this.checked;" class="rounded text-indigo-600 focus:ring-indigo-500">
+                            <span>Auto-create missing clients</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Status & Row Guide -->
+                <div class="bg-indigo-50/50 border border-indigo-100 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <span class="font-bold text-slate-700 flex items-center gap-1">
+                            <i data-lucide="info" class="w-3.5 h-3.5 text-indigo-600"></i> Row Guide:
+                        </span>
+                        <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200" title="Client name not found in database. System will auto-create this client profile upon import.">
+                            <span class="w-1.5 h-1.5 rounded-full bg-purple-600"></span> <strong>New Client:</strong> Auto-onboards on approval
+                        </span>
+                        <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200" title="Quotation / Estimate only (no cash received). Unchecked by default to prevent inflating revenue.">
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> <strong>Estimate:</strong> Quotation lead (unselected by default)
+                        </span>
+                        <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200" title="Ref/Invoice already exists in database.">
+                            <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span> <strong>Duplicate:</strong> Already in DB
+                        </span>
+                    </div>
+                    <div class="text-[10px] text-slate-400 font-medium">
+                        Check / uncheck any row to include or exclude
+                    </div>
+                </div>
+
+                <!-- Ledger Table Header Controls -->
+                <div class="flex items-center justify-between text-xs font-bold text-slate-600 pt-1">
+                    <div class="flex items-center gap-3">
+                        <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                            <input type="checkbox" onchange="toggleAllTransRows(this.checked)" ${s.selectedIds.size === entries.length ? 'checked' : ''} class="rounded text-indigo-600 focus:ring-indigo-500">
+                            <span>Select All (${entries.length})</span>
+                        </label>
+                        <span class="text-indigo-600 font-bold">&bull; ${s.selectedIds.size} Selected for Ingestion</span>
+                    </div>
+                    <span class="text-slate-400 text-[11px] font-normal">File: ${d.filename}</span>
+                </div>
+
+                <!-- Scrollable Ledger Table -->
+                <div class="border border-slate-200 rounded-xl overflow-x-auto overflow-y-auto max-h-[420px] custom-scrollbar shadow-xs">
+                    <table class="w-full text-left text-xs min-w-[880px] divide-y divide-slate-100">
+                        <thead class="bg-slate-100/95 text-slate-600 text-[10px] uppercase font-black tracking-wider sticky top-0 z-10 border-b border-slate-200 shadow-xs">
+                            <tr>
+                                <th class="py-2.5 px-3 w-10 text-center"></th>
+                                <th class="py-2.5 px-3 w-28 whitespace-nowrap">Date</th>
+                                <th class="py-2.5 px-3 min-w-[200px]">Party Name / Client</th>
+                                <th class="py-2.5 px-2.5 w-24 text-center">Type</th>
+                                <th class="py-2.5 px-2.5 w-28 text-center font-mono">Ref / Invoice</th>
+                                <th class="py-2.5 px-3 w-32 text-right whitespace-nowrap">Amount (₹)</th>
+                                <th class="py-2.5 px-2.5 w-28">Payment Mode</th>
+                                <th class="py-2.5 px-3 w-36">Reconciliation Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-[11px]">
+                            ${entries.map(e => {
+                                const isChecked = s.selectedIds.has(e.temp_id);
+                                const isDup = e.is_duplicate;
+                                const isNew = e.is_new_client;
+                                const isEst = e.transaction_type === 'Estimate';
+
+                                let rowBg = isChecked ? 'bg-indigo-50/20' : 'bg-white opacity-70';
+                                if (isDup) rowBg = isChecked ? 'bg-amber-50/40' : 'bg-slate-50/60 opacity-55';
+                                if (isEst && !isChecked) rowBg = 'bg-amber-50/20 opacity-60';
+
+                                return `
+                                    <tr class="${rowBg} hover:bg-slate-50 transition-colors">
+                                        <td class="py-2.5 px-3 text-center">
+                                            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleTransRowSelection('${e.temp_id}', this.checked)" class="rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                                        </td>
+                                        <td class="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap">${e.date || e.raw_date || 'N/A'}</td>
+                                        <td class="py-2.5 px-3 min-w-[200px] max-w-[260px]">
+                                            <div class="font-bold text-slate-800 truncate" title="${e.party_name || 'N/A'}">${e.party_name || 'N/A'}</div>
+                                            ${isNew ? `
+                                                <span class="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.2 rounded bg-purple-100 text-purple-700 border border-purple-200" title="Not found in Clients table. Profile will auto-create on import.">
+                                                    <i data-lucide="user-plus" class="w-2.5 h-2.5"></i> New Client
+                                                </span>
+                                            ` : `
+                                                <span class="inline-flex items-center gap-1 text-[9px] font-medium text-slate-500">
+                                                    <i data-lucide="link" class="w-2.5 h-2.5 text-slate-400"></i> Linked: ${e.matched_client_name}
+                                                </span>
+                                            `}
+                                        </td>
+                                        <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
+                                            ${e.transaction_type === 'Payment-In' ? `
+                                                <span class="px-2 py-0.5 rounded-full font-bold text-[9px] bg-emerald-100 text-emerald-800 border border-emerald-200">Payment-In</span>
+                                            ` : e.transaction_type === 'Sale' ? `
+                                                <span class="px-2 py-0.5 rounded-full font-bold text-[9px] bg-blue-100 text-blue-800 border border-blue-200">Sale</span>
+                                            ` : `
+                                                <span class="px-2 py-0.5 rounded-full font-bold text-[9px] bg-amber-100 text-amber-800 border border-amber-200" title="Quotation / Estimate (no cash received yet)">Estimate</span>
+                                            `}
+                                        </td>
+                                        <td class="py-2.5 px-2.5 font-mono text-center text-slate-600 whitespace-nowrap">${e.reference_number || e.invoice_no || '--'}</td>
+                                        <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                            ₹${formatNumber(e.effective_amount || e.received_amount || e.total_amount)}
+                                        </td>
+                                        <td class="py-2.5 px-2.5 font-medium text-slate-600 whitespace-nowrap">${e.payment_method || 'Unspecified'}</td>
+                                        <td class="py-2.5 px-3 whitespace-nowrap">
+                                            ${isDup ? `
+                                                <span class="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200" title="${e.duplicate_reason}">
+                                                    <i data-lucide="alert-circle" class="w-3 h-3 text-rose-600"></i> Duplicate
+                                                </span>
+                                            ` : isEst ? `
+                                                <span class="inline-flex items-center gap-1 text-[10px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200" title="Quotation only. Not booked as revenue.">
+                                                    <i data-lucide="help-circle" class="w-3 h-3 text-amber-600"></i> Quotation Lead
+                                                </span>
+                                            ` : `
+                                                <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                                    <i data-lucide="check" class="w-3 h-3 text-emerald-600"></i> Ready to Ingest
+                                                </span>
+                                            `}
+                                        </td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Explicit Confirmation Action Bar -->
+                <div class="pt-3 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="text-xs text-slate-500 font-medium">
+                        Review verified transactions above. Should these entries be entered into the database?
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button type="button" onclick="resetTransactionImport()" class="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
+                            Upload Different File
+                        </button>
+                        <button type="button" onclick="closeModal()" class="px-3 py-2 text-xs font-bold text-slate-500 hover:text-slate-800 rounded-xl transition-colors cursor-pointer">
+                            Cancel
+                        </button>
+                        <button type="button" onclick="executeTransactionImportCommit()" ${s.selectedIds.size === 0 ? 'disabled' : ''} class="px-5 py-2.5 text-xs font-bold rounded-xl text-white transition-all shadow-md flex items-center gap-2 cursor-pointer ${s.selectedIds.size === 0 ? 'bg-slate-300 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700'}">
+                            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                            <span>Approve & Insert into Database (${s.selectedIds.size})</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    // Toggle single row selection
+    window.toggleTransRowSelection = function (tempId, isChecked) {
+        const s = window.transImportState;
+        if (isChecked) {
+            s.selectedIds.add(tempId);
+        } else {
+            s.selectedIds.delete(tempId);
+        }
+        updateTransImportModalContent();
+    };
+
+    // Toggle select all rows
+    window.toggleAllTransRows = function (selectAll) {
+        const s = window.transImportState;
+        const entries = s.data?.entries || [];
+        if (selectAll) {
+            entries.forEach(e => s.selectedIds.add(e.temp_id));
+        } else {
+            s.selectedIds.clear();
+        }
+        updateTransImportModalContent();
+    };
+
+    // Execute Final Phase 2 Database Commit
+    window.executeTransactionImportCommit = async function () {
+        const s = window.transImportState;
+        if (s.selectedIds.size === 0) {
+            showToast("Please select at least one transaction to import.", "warning");
+            return;
+        }
+
+        const entriesToCommit = (s.data?.entries || []).filter(e => s.selectedIds.has(e.temp_id));
+
+        const commitPayload = {
+            import_token: s.data?.import_token,
+            auto_create_clients: s.autoCreateClients,
+            filename: s.data?.filename || "Imported Spreadsheet",
+            selected_entries: entriesToCommit
+        };
+
+        try {
+            showToast("Committing financial transactions to database...", "info");
+            const res = await apiFetch("/projects/transactions/commit", {
+                method: "POST",
+                body: JSON.stringify(commitPayload)
+            });
+
+            s.commitResult = res;
+            s.step = "success";
+            updateTransImportModalContent();
+            showToast(res.message || "Transactions successfully imported!", "success");
+
+            if (typeof lazyLoadViewData === "function" && window.state?.adminView === "project_payments") {
+                await lazyLoadViewData("project_payments");
+            }
+            if (typeof renderAdminApp === "function" && window.state?.adminView === "project_payments") {
+                renderAdminApp();
+            }
+
+        } catch (err) {
+            console.error("Failed to commit imported transactions:", err);
+            showToast("Import commit failed: " + (err.message || err), "error");
+        }
+    };
+
+    // Step 4: Success View
+    function renderTransSuccessStepHtml() {
+        const res = window.transImportState.commitResult || {};
+        const m = res.metrics || {};
+        const formatNumber = n => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        return `
+            <div class="py-6 px-2 text-center space-y-5">
+                <div class="w-16 h-16 rounded-3xl bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center shadow-sm">
+                    <i data-lucide="check-check" class="w-8 h-8"></i>
+                </div>
+                <div>
+                    <h3 class="text-xl font-black text-slate-900">${res.message || 'Import Successfully Completed!'}</h3>
+                    <p class="text-xs text-slate-500 mt-1">All selected transactions have been committed to the database and reconciled with project accounts.</p>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto text-left">
+                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase">Payments Logged</span>
+                        <h5 class="text-base font-black text-emerald-600 mt-0.5">${m.payments_created || 0} Inflows</h5>
+                    </div>
+                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase">Invoices Created</span>
+                        <h5 class="text-base font-black text-blue-600 mt-0.5">${m.receivables_created || 0} Receivables</h5>
+                    </div>
+                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase">Clients Added</span>
+                        <h5 class="text-base font-black text-purple-700 mt-0.5">${m.clients_created || 0} Onboarded</h5>
+                    </div>
+                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase">Realized Value</span>
+                        <h5 class="text-base font-black text-slate-900 mt-0.5">₹${formatNumber(m.total_financial_volume)}</h5>
+                    </div>
+                </div>
+
+                <div class="pt-3">
+                    <button type="button" onclick="closeModal()" class="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-md transition-colors cursor-pointer">
+                        Done & Close
+                    </button>
+                </div>
+            </div>
+        `;
+    }
 
     // Section initializer
     window.initAdminProjectPayments = function () {

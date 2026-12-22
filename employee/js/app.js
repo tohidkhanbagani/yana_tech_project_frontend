@@ -3,9 +3,9 @@
          */
 
         const CONFIG = {
-            API_BASE_URL: 'https://yana-tech-project-backend-d0sj.onrender.com',
+            API_BASE_URL: 'http://localhost:8000',
             TOKEN_KEY: 'yana_os_token',
-            LOGIN_URL: '/'
+            LOGIN_URL: '../login.html'
         };
 
         const state = {
@@ -5082,9 +5082,9 @@ window.addConTaskRow = function () {
 
             if (state.user.role.toLowerCase() === 'admin') {
                 if (state.user.access_level === 'ManagerAdmin') {
-                    window.location.replace('/manager');
+                    window.location.replace('../manager/manager.html');
                 } else {
-                    window.location.replace('/admin');
+                    window.location.replace('../admin/admin.html');
                 }
                 return;
             }

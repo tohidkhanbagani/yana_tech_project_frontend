@@ -214,6 +214,7 @@ function getAdminTimesheetsTemplate() {
                                 ` : ''}
                                 ${handoverBadge}
                             </div>
+                            ${!isDev && typeof formatTaskDeliverablesBadgesHtml === 'function' ? formatTaskDeliverablesBadgesHtml(t) : ''}
                         </td>
                         <td class="px-4 py-2.5 whitespace-nowrap overflow-hidden text-xs font-bold text-slate-800">${parseFloat(t.hours_logged).toFixed(1)} <span class="text-[10px] text-slate-400 font-normal">hrs</span></td>
                         <td class="px-4 py-2.5 whitespace-nowrap overflow-hidden text-xs text-slate-650 blur-financial">${formatCurrency(t.employee_cost)}</td>

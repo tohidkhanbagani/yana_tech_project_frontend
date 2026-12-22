@@ -4,9 +4,9 @@
 
     // --- Configuration ---
     const CONFIG = {
-      API_BASE_URL: "https://yana-tech-project-backend-d0sj.onrender.com",
+      API_BASE_URL: "http://localhost:8000",
       TOKEN_KEY: "yana_os_token",
-      LOGIN_URL: "/",
+      LOGIN_URL: "../login.html",
     };
 
     // --- State Management ---
@@ -3450,9 +3450,13 @@
                 `;
       } else {
         const isCloud = activeDoc.file_url_or_path.startsWith("http");
-        const fileLink = isCloud
-          ? activeDoc.file_url_or_path
-          : `http://localhost:8000/${activeDoc.file_url_or_path.replace(/\\/g, "/")}`;
+        const isPasted = activeDoc.file_url_or_path === "[Pasted SRS Text]" || !activeDoc.file_url_or_path;
+        let fileLink = "#";
+        if (isCloud) {
+          fileLink = activeDoc.file_url_or_path;
+        } else if (!isPasted && activeDoc.file_url_or_path) {
+          fileLink = `http://localhost:8000/${activeDoc.file_url_or_path.replace(/\\/g, "/")}`;
+        }
 
         // Construct Parsed Content View (Algorithms Output)
         let parsedContentHtml = "";
@@ -3465,10 +3469,36 @@
                                 <i data-lucide="bookmark" class="w-4 h-4 text-indigo-400"></i> ${section.heading}
                             </h3>`;
                 const contentHtml = section.content
-                  .map(
-                    (p) =>
-                      `<p class="mb-2 text-sm text-slate-700 leading-relaxed text-justify">${p}</p>`,
-                  )
+                  .map((p) => {
+                    const str = String(p || "").trim();
+                    if (str.includes("<table") && str.includes("</table>")) {
+                      return `<div class="overflow-x-auto my-3 rounded-xl border border-slate-200 bg-white shadow-sm p-1">${str}</div>`;
+                    }
+                    if (str.includes("|") && str.includes("---")) {
+                      const lines = str.split("\n").filter(l => l.trim().startsWith("|"));
+                      if (lines.length >= 2) {
+                        const parseRow = (line) => line.split("|").slice(1, -1).map(c => c.trim());
+                        const headers = parseRow(lines[0]);
+                        const rows = lines.slice(2).map(parseRow);
+                        return `<div class="overflow-x-auto my-3 rounded-xl border border-slate-200 shadow-sm bg-white">
+                          <table class="w-full text-xs text-left border-collapse">
+                            <thead class="bg-indigo-50/70 text-indigo-900 uppercase font-bold tracking-wider border-b border-indigo-100">
+                              <tr>${headers.map(h => `<th class="px-4 py-3">${h}</th>`).join("")}</tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                              ${rows.map((r, i) => `<tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'} hover:bg-indigo-50/40 transition-colors">${r.map(c => `<td class="px-4 py-2.5 text-slate-700 font-medium">${c}</td>`).join("")}</tr>`).join("")}
+                            </tbody>
+                          </table>
+                        </div>`;
+                      }
+                    }
+                    if (str.startsWith("•") || str.startsWith("-")) {
+                      const rendered = str.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-slate-900">$1</strong>');
+                      return `<div class="flex items-start gap-2 mb-2 text-sm text-slate-700 leading-relaxed"><span class="text-indigo-500 font-bold mt-0.5">•</span><span>${rendered.replace(/^[\u2022\-]\s*/, '')}</span></div>`;
+                    }
+                    const rendered = str.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-slate-900">$1</strong>');
+                    return `<p class="mb-2 text-sm text-slate-700 leading-relaxed text-justify">${rendered}</p>`;
+                  })
                   .join("");
                 return `<div class="mb-8">${headingHtml}${contentHtml}</div>`;
               })
@@ -3494,28 +3524,44 @@
                     <div class="flex flex-col h-full bg-white">
                         <div class="p-3 border-b border-slate-200 flex justify-between items-center bg-slate-50/50">
                             <div class="flex items-center gap-2">
-                                <div class="p-1.5 ${isCloud ? "bg-sky-50 text-sky-600" : "bg-rose-50 text-rose-600"} rounded"><i data-lucide="${isCloud ? "cloud" : "file-pdf"}" class="w-4 h-4"></i></div>
+                                <div class="p-1.5 ${isCloud ? "bg-sky-50 text-sky-600" : isPasted ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"} rounded">
+                                    <i data-lucide="${isCloud ? "cloud" : isPasted ? "align-left" : "file-pdf"}" class="w-4 h-4"></i>
+                                </div>
                                 <div>
                                     <span class="font-bold text-sm text-slate-800">${activeDoc.document_title}</span>
                                     <span class="text-[10px] text-slate-500 ml-2">Version: ${activeDoc.version}</span>
                                 </div>
                             </div>
                             <div class="flex items-center gap-2">
+                                ${isPasted ? '' : `
                                 <button onclick="toggleSRSView()" class="px-3 py-1.5 bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold rounded-lg hover:bg-indigo-100 transition-colors flex items-center gap-1 shadow-sm">
                                     <i data-lucide="code" class="w-3 h-3"></i> <span id="srs-toggle-text">Show Parsed Text</span>
                                 </button>
+                                `}
                                 <button onclick="deleteSRS('${activeDoc.id}')" class="px-3 py-1.5 bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold rounded-lg hover:bg-rose-100 transition-colors flex items-center gap-1 shadow-sm">
                                     <i data-lucide="trash-2" class="w-3 h-3"></i> Delete
                                 </button>
+                                ${isPasted ? '' : `
                                 <a href="${fileLink}" target="_blank" class="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-lg hover:bg-slate-50 transition-colors flex items-center gap-1 shadow-sm">
                                     <i data-lucide="external-link" class="w-3 h-3"></i> Open Original
                                 </a>
+                                `}
                             </div>
                         </div>
 
                         <!-- SINGLE PANE VIEWER WITH TOGGLE -->
                         <div class="flex-1 relative overflow-hidden bg-slate-100" style="min-height: 500px;">
 
+                            ${isPasted ? `
+                            <!-- Pasted Text Pane -->
+                            <div class="w-full h-full bg-white flex flex-col relative">
+                                <div class="absolute top-0 left-0 right-0 bg-indigo-900 text-indigo-200 text-[10px] font-bold uppercase tracking-wider px-3 py-1 z-10 flex justify-between shadow-sm">
+                                    <span>Pasted Specification Text</span>
+                                    <span>Formatted Pre-wrap View</span>
+                                </div>
+                                <pre class="p-6 pt-10 overflow-y-auto h-full w-full custom-scrollbar selection:bg-indigo-100 selection:text-indigo-900 text-slate-700 text-sm whitespace-pre-wrap leading-relaxed font-sans">${activeDoc.srs_text || activeDoc.parsed_content || 'No text content available.'}</pre>
+                            </div>
+                            ` : `
                             <!-- Visual Viewer Pane -->
                             <div id="srs-visual-pane" class="w-full h-full flex flex-col relative">
                                 <iframe src="${fileLink}" class="w-full h-full border-0 bg-white"></iframe>
@@ -3531,6 +3577,7 @@
                                     ${parsedContentHtml}
                                 </div>
                             </div>
+                            `}
 
                         </div>
                     </div>
@@ -3605,12 +3652,70 @@
       }
     }
 
+    // PyMuPDF Preset & Advanced Toggle Helpers
+    window.applyPyMuPDFPreset = function(preset) {
+      const modeEl = document.getElementById("pymupdf_mode");
+      const tblFmtEl = document.getElementById("pymupdf_table_format");
+      const tblStratEl = document.getElementById("pymupdf_table_strategy");
+      const tblEl = document.getElementById("pymupdf_extract_tables");
+      const hdEl = document.getElementById("pymupdf_detect_headings");
+      const listEl = document.getElementById("pymupdf_clean_lists");
+      const noiseEl = document.getElementById("pymupdf_filter_noise");
+      const metaEl = document.getElementById("pymupdf_extract_metadata");
+      if (!modeEl) return;
+
+      if (preset === "balanced") {
+        modeEl.value = "structured";
+        tblFmtEl.value = "markdown";
+        tblStratEl.value = "auto";
+        if (tblEl) tblEl.checked = true;
+        if (hdEl) hdEl.checked = true;
+        if (listEl) listEl.checked = true;
+        if (noiseEl) noiseEl.checked = true;
+        if (metaEl) metaEl.checked = true;
+      } else if (preset === "max_data") {
+        modeEl.value = "structured";
+        tblFmtEl.value = "html";
+        tblStratEl.value = "auto";
+        if (tblEl) tblEl.checked = true;
+        if (hdEl) hdEl.checked = true;
+        if (listEl) listEl.checked = true;
+        if (noiseEl) noiseEl.checked = false;
+        if (metaEl) metaEl.checked = true;
+      } else if (preset === "clean_text") {
+        modeEl.value = "plain_text";
+        tblFmtEl.value = "plain";
+        tblStratEl.value = "lines";
+        if (tblEl) tblEl.checked = false;
+        if (hdEl) hdEl.checked = true;
+        if (listEl) listEl.checked = true;
+        if (noiseEl) noiseEl.checked = true;
+        if (metaEl) metaEl.checked = false;
+      }
+    };
+
+    window.toggleExtractorAdvanced = function() {
+      const sec = document.getElementById("extractorAdvancedSection");
+      const icon = document.getElementById("extractorToggleIcon");
+      const txt = document.getElementById("extractorToggleText");
+      if (!sec) return;
+      if (sec.classList.contains("hidden")) {
+        sec.classList.remove("hidden");
+        if (icon) icon.style.transform = "rotate(180deg)";
+        if (txt) txt.innerText = "Compact";
+      } else {
+        sec.classList.add("hidden");
+        if (icon) icon.style.transform = "rotate(0deg)";
+        if (txt) txt.innerText = "Advanced Options";
+      }
+    };
+
     function openAddSRSModal() {
       const html = `
-                <form onsubmit="handleSRSUpload(event)" class="space-y-4">
+                <form onsubmit="handleSRSUpload(event)" class="space-y-4 max-h-[80vh] overflow-y-auto pr-1">
                     <div>
                         <label class="block text-sm font-semibold text-slate-700 mb-1">Document Title *</label>
-                        <input type="text" id="up_srs_title" required placeholder="e.g., Phase 2 API Specs" class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm">
+                        <input type="text" id="up_srs_title" required placeholder="e.g., Phase 2 API Specs & Data Models" class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm">
                     </div>
                     <div>
                         <label class="block text-sm font-semibold text-slate-700 mb-1">Version Iteration *</label>
@@ -3625,7 +3730,7 @@
                             <input type="file" id="up_srs_file" accept="application/pdf" class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-brand-primary hover:file:bg-indigo-100 cursor-pointer">
                         </div>
 
-                        <div class="relative flex items-center py-2">
+                        <div class="relative flex items-center py-1">
                             <div class="flex-grow border-t border-slate-300"></div>
                             <span class="flex-shrink-0 mx-4 text-slate-400 text-xs font-medium">OR</span>
                             <div class="flex-grow border-t border-slate-300"></div>
@@ -3636,7 +3741,7 @@
                             <input type="url" id="up_srs_link" placeholder="https://docs.google.com/..." class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm">
                         </div>
 
-                        <div class="relative flex items-center py-2">
+                        <div class="relative flex items-center py-1">
                             <div class="flex-grow border-t border-slate-300"></div>
                             <span class="flex-shrink-0 mx-4 text-slate-400 text-xs font-medium">OR</span>
                             <div class="flex-grow border-t border-slate-300"></div>
@@ -3644,7 +3749,124 @@
 
                         <div>
                             <label class="block text-sm font-medium text-slate-700 mb-1"><i data-lucide="align-left" class="w-4 h-4 inline mr-1 text-emerald-500"></i> Paste SRS Raw Text</label>
-                            <textarea id="up_srs_text" rows="5" placeholder="Paste the SRS document contents directly..." class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm resize-y"></textarea>
+                            <textarea id="up_srs_text" rows="4" placeholder="Paste the SRS document contents directly..." class="input-field w-full px-4 py-2 bg-white border border-slate-200 rounded-lg outline-none text-sm shadow-sm resize-y"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- PyMuPDF Extraction Options Panel -->
+                    <div class="p-4 bg-gradient-to-br from-indigo-50/70 via-slate-50 to-purple-50/50 border border-indigo-100 rounded-xl space-y-3 shadow-sm">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span class="p-1.5 bg-indigo-600 text-white rounded-lg shadow-sm">
+                                    <i data-lucide="cpu" class="w-4 h-4"></i>
+                                </span>
+                                <div>
+                                    <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                                        PyMuPDF Extractor Engine
+                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">High Precision</span>
+                                    </h4>
+                                    <p class="text-[11px] text-slate-500">Customize how tables, headings, and data are extracted.</p>
+                                </div>
+                            </div>
+                            <button type="button" onclick="toggleExtractorAdvanced()" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 flex items-center gap-1 bg-white px-2.5 py-1 rounded-lg border border-indigo-100 shadow-2xs">
+                                <span id="extractorToggleText">Advanced Options</span>
+                                <i data-lucide="chevron-down" id="extractorToggleIcon" class="w-3.5 h-3.5 transition-transform duration-200"></i>
+                            </button>
+                        </div>
+
+                        <!-- Preset Dropdown -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
+                                <span>Extraction Profile Preset</span>
+                                <span class="text-[10px] text-slate-400">Quick selector</span>
+                            </label>
+                            <select id="pymupdf_preset" onchange="applyPyMuPDFPreset(this.value)" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 outline-none shadow-2xs focus:border-indigo-400 cursor-pointer">
+                                <option value="balanced" selected>⚡ Balanced / Recommended (Clean sections, tables & specs)</option>
+                                <option value="max_data">📊 Maximum Extraction (HTML tables, full metadata, strict grids)</option>
+                                <option value="clean_text">📝 Clean Text & Outline Only (Fast reading, skip tables)</option>
+                                <option value="custom">⚙️ Custom Parameters</option>
+                            </select>
+                        </div>
+
+                        <!-- Dropdowns Grid -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Document Output Mode</label>
+                                <select id="pymupdf_mode" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 outline-none shadow-2xs focus:border-indigo-400">
+                                    <option value="structured" selected>Structured Sections (Headings + Content)</option>
+                                    <option value="markdown">Clean GitHub Markdown (# Headings & Lists)</option>
+                                    <option value="key_value">Key-Value Specifications (Specs focus)</option>
+                                    <option value="plain_text">Plain Text (Exact layout preserved)</option>
+                                </select>
+                                <p class="text-[10px] text-slate-500 mt-0.5">Formats output as categorized sections or unified markdown.</p>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Table Output Format</label>
+                                <select id="pymupdf_table_format" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 outline-none shadow-2xs focus:border-indigo-400">
+                                    <option value="markdown" selected>Markdown Table (| Column | ... |)</option>
+                                    <option value="html">Interactive HTML Table (Bordered &lt;table&gt;)</option>
+                                    <option value="key_value">Key-Value Pairs (• Header: Value)</option>
+                                    <option value="plain">Aligned Plain Text Grid</option>
+                                </select>
+                                <p class="text-[10px] text-slate-500 mt-0.5">Styles matrices, pricing, and SLA tables detected in PDF.</p>
+                            </div>
+                        </div>
+
+                        <!-- Collapsible Advanced Section -->
+                        <div id="extractorAdvancedSection" class="hidden space-y-3 pt-2 border-t border-indigo-100/70">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Table Detection Strategy</label>
+                                <select id="pymupdf_table_strategy" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 outline-none shadow-2xs focus:border-indigo-400">
+                                    <option value="auto" selected>Auto-Detect (Lines & Aligned Whitespace)</option>
+                                    <option value="lines">Strict Gridlines (Explicit borders & boxes)</option>
+                                    <option value="text">Text Column Alignment (Borderless whitespace tables)</option>
+                                </select>
+                                <p class="text-[10px] text-slate-500 mt-0.5">Choose table search algorithm based on document layout.</p>
+                            </div>
+
+                            <!-- Checkbox Options with Explanations -->
+                            <div class="space-y-2 pt-1 bg-white p-3 rounded-lg border border-slate-200">
+                                <label class="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="pymupdf_extract_tables" checked class="rounded text-indigo-600 focus:ring-indigo-500 mt-0.5">
+                                    <div>
+                                        <span class="font-bold text-slate-800">Extract Tables & Data Matrices</span>
+                                        <p class="text-[10px] text-slate-500">Detects grids, pricing, and specifications and formats them cleanly.</p>
+                                    </div>
+                                </label>
+
+                                <label class="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="pymupdf_detect_headings" checked class="rounded text-indigo-600 focus:ring-indigo-500 mt-0.5">
+                                    <div>
+                                        <span class="font-bold text-slate-800">Font-Aware Heading Detection</span>
+                                        <p class="text-[10px] text-slate-500">Uses font sizes and bold styles to discover sections (e.g. 1.0 Scope, 2.1 Architecture).</p>
+                                    </div>
+                                </label>
+
+                                <label class="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="pymupdf_clean_lists" checked class="rounded text-indigo-600 focus:ring-indigo-500 mt-0.5">
+                                    <div>
+                                        <span class="font-bold text-slate-800">Preserve Lists & Bullet Points</span>
+                                        <p class="text-[10px] text-slate-500">Maintains bullet points (•, -, *) and numbered lists as distinct items.</p>
+                                    </div>
+                                </label>
+
+                                <label class="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="pymupdf_filter_noise" checked class="rounded text-indigo-600 focus:ring-indigo-500 mt-0.5">
+                                    <div>
+                                        <span class="font-bold text-slate-800">Filter Margin Noise & Page Numbers</span>
+                                        <p class="text-[10px] text-slate-500">Filters running headers, footers, and page numbers from document edges.</p>
+                                    </div>
+                                </label>
+
+                                <label class="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="pymupdf_extract_metadata" checked class="rounded text-indigo-600 focus:ring-indigo-500 mt-0.5">
+                                    <div>
+                                        <span class="font-bold text-slate-800">Include Document Metadata Header</span>
+                                        <p class="text-[10px] text-slate-500">Includes Title, Author, Page Count, Creation Date, and Encryption info.</p>
+                                    </div>
+                                </label>
+                            </div>
                         </div>
                     </div>
 
@@ -3669,7 +3891,7 @@
       const btn = document.getElementById("btnSubmitSRS");
       const originalText = btn.innerHTML;
       btn.innerHTML =
-        '<i data-lucide="loader-2" class="w-4 h-4 mr-2 animate-spin"></i> Processing...';
+        '<i data-lucide="loader-2" class="w-4 h-4 mr-2 animate-spin"></i> Processing with PyMuPDF...';
       btn.disabled = true;
       document.getElementById("srsErrorBanner").classList.add("hidden");
       lucide.createIcons();
@@ -3702,6 +3924,16 @@
         document.getElementById("up_srs_version").value,
       );
 
+      // PyMuPDF Extractor options from UI
+      formData.append("extract_mode", document.getElementById("pymupdf_mode") ? document.getElementById("pymupdf_mode").value : "structured");
+      formData.append("table_format", document.getElementById("pymupdf_table_format") ? document.getElementById("pymupdf_table_format").value : "markdown");
+      formData.append("table_strategy", document.getElementById("pymupdf_table_strategy") ? document.getElementById("pymupdf_table_strategy").value : "auto");
+      formData.append("extract_tables", document.getElementById("pymupdf_extract_tables") ? document.getElementById("pymupdf_extract_tables").checked : true);
+      formData.append("detect_headings", document.getElementById("pymupdf_detect_headings") ? document.getElementById("pymupdf_detect_headings").checked : true);
+      formData.append("clean_lists", document.getElementById("pymupdf_clean_lists") ? document.getElementById("pymupdf_clean_lists").checked : true);
+      formData.append("filter_noise", document.getElementById("pymupdf_filter_noise") ? document.getElementById("pymupdf_filter_noise").checked : true);
+      formData.append("extract_metadata", document.getElementById("pymupdf_extract_metadata") ? document.getElementById("pymupdf_extract_metadata").checked : true);
+
       if (fileInput) formData.append("file", fileInput);
       if (linkInput) formData.append("cloud_link", linkInput);
       if (textInput) formData.append("srs_text", textInput);
@@ -3712,7 +3944,7 @@
           body: formData,
         });
 
-        showToast("Document uploaded and parsed successfully!", "success");
+        showToast("Document uploaded and parsed successfully with PyMuPDF!", "success");
         closeModal();
 
         setTimeout(() => {
@@ -7250,7 +7482,7 @@
       }
 
       if (state.user.role.toLowerCase() === "employee") {
-        window.location.replace("/employee");
+        window.location.replace("../employee/employee.html");
         return;
       }
 

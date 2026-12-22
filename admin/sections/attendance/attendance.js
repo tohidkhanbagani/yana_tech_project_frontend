@@ -546,18 +546,86 @@ function handleAuditViewMode(mode) {
 }
 window.handleAuditViewMode = handleAuditViewMode;
 
-function openEmployeeScreenshotModal(empId) {
+function handleAuditEscKey(e) {
+  if (e.key === 'Escape' || e.keyCode === 27) {
+    closeEmployeeAuditModal();
+  }
+}
+
+function openEmployeeAuditModal(empId) {
   state.attendanceAuditSelectedEmpId = empId;
   state.attendanceAuditModalOpen = true;
+  document.body.style.overflow = 'hidden';
+  window.addEventListener('keydown', handleAuditEscKey);
   if (typeof renderAdminApp === 'function') renderAdminApp();
 }
-window.openEmployeeScreenshotModal = openEmployeeScreenshotModal;
+window.openEmployeeAuditModal = openEmployeeAuditModal;
+window.openEmployeeScreenshotModal = openEmployeeAuditModal; // Backward compatibility
 
-function closeEmployeeScreenshotModal() {
+function closeEmployeeAuditModal() {
   state.attendanceAuditModalOpen = false;
+  document.body.style.overflow = '';
+  window.removeEventListener('keydown', handleAuditEscKey);
   if (typeof renderAdminApp === 'function') renderAdminApp();
 }
-window.closeEmployeeScreenshotModal = closeEmployeeScreenshotModal;
+window.closeEmployeeAuditModal = closeEmployeeAuditModal;
+window.closeEmployeeScreenshotModal = closeEmployeeAuditModal; // Backward compatibility
+
+function formatCustomDeliverablesBadges(customObj, st) {
+  const entries = customObj && typeof customObj === 'object'
+    ? Object.entries(customObj).filter(([, v]) => Number(v) > 0)
+    : [];
+  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  if (entries.length > 0) {
+    return entries.map(([name, val]) => `
+      <span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 whitespace-nowrap">✨ ${val} ${esc(name)}</span>
+    `).join('');
+  }
+  return `
+    <span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">🎬 ${st.total_reels || 0}</span>
+    <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">🖼️ ${st.total_posters || 0}</span>
+    <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">📹 ${st.total_videos || 0}</span>
+  `;
+}
+
+function copyAuditCardText(empId) {
+  const data = state.attendanceAuditData;
+  if (!data || !data.employees) return;
+  const emp = data.employees.find(e => e.id === empId) || data.employees[0];
+  if (!emp) return;
+
+  const st = emp.stats;
+  let text = `📋 YANA OS - STAFF AUDIT RECORD (${data.month_label})\n`;
+  text += `👤 Employee: ${emp.name} (${emp.designation}, ${emp.department})\n`;
+  text += `📊 Attendance: ${st.days_present} Days Present | ${st.days_absent} Days Absent\n`;
+  text += `⏱️ Logged Work: ${st.total_hours_logged} hrs | Biometric: ${st.total_attendance_hours} hrs\n`;
+  if (emp.is_content_creator) {
+    const customEntries = st.custom_deliverables && typeof st.custom_deliverables === 'object'
+      ? Object.entries(st.custom_deliverables).filter(([, v]) => Number(v) > 0)
+      : [];
+    if (customEntries.length > 0) {
+      text += `🎨 Deliverables: ${customEntries.map(([k, v]) => `${v} ${k}`).join(', ')}\n`;
+    } else {
+      text += `🎨 Deliverables: ${st.total_reels} Reels, ${st.total_posters} Posters, ${st.total_videos} Videos\n`;
+    }
+  }
+  if (st.ghost_days_count > 0) {
+    text += `⚠️ Alert: ${st.ghost_days_count} shifts checked in with 0 tasks logged.\n`;
+  } else {
+    text += `✅ Status: 100% Compliant\n`;
+  }
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      if (typeof showToast === 'function') showToast("Audit summary copied to clipboard!", "success");
+    }).catch(() => {
+      if (typeof showToast === 'function') showToast("Summary copied to clipboard!", "success");
+    });
+  } else {
+    if (typeof showToast === 'function') showToast("Audit summary ready!", "info");
+  }
+}
+window.copyAuditCardText = copyAuditCardText;
 
 function cycleAuditEmployee(direction) {
   const data = state.attendanceAuditData;
@@ -632,13 +700,13 @@ function getStaffAuditMatrixTemplate() {
           </button>
         </div>
 
-        <!-- Mode Toggle Pill: Team Overview vs Single WhatsApp Card -->
+        <!-- Mode Toggle Pill: Team Master Table vs Individual Audit Card -->
         <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 shrink-0">
-          <button type="button" onclick="handleAuditViewMode('team')" class="px-3 py-1.5 text-xs font-black uppercase rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'team' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}">
+          <button type="button" onclick="handleAuditViewMode('team')" class="px-3.5 py-1.5 text-xs font-bold uppercase rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'team' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}">
             <i data-lucide="users" class="w-3.5 h-3.5"></i> Team Master Table
           </button>
-          <button type="button" onclick="handleAuditViewMode('single')" class="px-3 py-1.5 text-xs font-black uppercase rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'single' ? 'bg-rose-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-800'}">
-            <i data-lucide="camera" class="w-3.5 h-3.5"></i> Single WhatsApp Card
+          <button type="button" onclick="handleAuditViewMode('single')" class="px-3.5 py-1.5 text-xs font-bold uppercase rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'single' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-500 hover:text-slate-800'}">
+            <i data-lucide="user-check" class="w-3.5 h-3.5"></i> Individual Audit Card
           </button>
         </div>
       </div>
@@ -702,20 +770,29 @@ function getStaffAuditMatrixTemplate() {
                 ${filteredEmployees.length} Staff
               </span>
             </div>
-            <!-- Search & Filter Controls -->
-            <div class="flex items-center gap-2 w-full sm:w-auto">
-              <div class="relative flex-1 sm:w-60">
-                <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
-                  <i data-lucide="search" class="w-3.5 h-3.5"></i>
-                </span>
-                <input type="text" id="auditSearchInput" placeholder="Search employee..." value="${state.attendanceAuditSearch || ''}" oninput="handleAuditSearch(this.value)" class="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500">
+              <!-- Search & Filter Controls -->
+              <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div class="relative flex-1 sm:w-52">
+                  <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                    <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                  </span>
+                  <input type="text" id="auditSearchInput" placeholder="Search employee..." value="${state.attendanceAuditSearch || ''}" oninput="handleAuditSearch(this.value)" class="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                </div>
+                <div class="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[10px] font-bold">
+                  <button type="button" onclick="handleAuditDeptFilter('ALL')" class="px-2.5 py-1 rounded-lg ${currentDept === 'ALL' ? 'bg-white text-slate-900 font-black shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">All</button>
+                  <button type="button" onclick="handleAuditDeptFilter('Engineering')" class="px-2.5 py-1 rounded-lg ${currentDept === 'Engineering' ? 'bg-white text-slate-900 font-black shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">Dev</button>
+                  <button type="button" onclick="handleAuditDeptFilter('Social Media')" class="px-2.5 py-1 rounded-lg ${currentDept === 'Social Media' ? 'bg-white text-slate-900 font-black shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">Content</button>
+                </div>
+                <!-- WhatsApp Quick Action Buttons -->
+                <button type="button" onclick="openWhatsAppBroadcastModal()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer" title="Broadcast today's attendance to all active staff">
+                  <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                  <span>Broadcast WhatsApp</span>
+                </button>
+                <button type="button" onclick="openWhatsAppTestModal()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition-all flex items-center gap-1 cursor-pointer" title="Test WhatsApp Gateway with your phone number">
+                  <i data-lucide="smartphone" class="w-3.5 h-3.5 text-emerald-600"></i>
+                  <span>Test API</span>
+                </button>
               </div>
-              <div class="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[10px] font-bold">
-                <button type="button" onclick="handleAuditDeptFilter('ALL')" class="px-2.5 py-1 rounded-lg ${currentDept === 'ALL' ? 'bg-white text-slate-900 font-black shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">All</button>
-                <button type="button" onclick="handleAuditDeptFilter('Engineering')" class="px-2.5 py-1 rounded-lg ${currentDept === 'Engineering' ? 'bg-white text-slate-900 font-black shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">Dev</button>
-                <button type="button" onclick="handleAuditDeptFilter('Social Media')" class="px-2.5 py-1 rounded-lg ${currentDept === 'Social Media' ? 'bg-white text-slate-900 font-black shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">Content</button>
-              </div>
-            </div>
           </div>
 
           <div class="overflow-x-auto">
@@ -761,10 +838,8 @@ function getStaffAuditMatrixTemplate() {
                       </td>
                       <td class="py-3 px-3">
                         ${emp.is_content_creator ? `
-                          <div class="flex items-center gap-1.5 text-[10px] font-black">
-                            <span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">🎬 ${st.total_reels}</span>
-                            <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">🖼️ ${st.total_posters}</span>
-                            <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">📹 ${st.total_videos}</span>
+                          <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-black">
+                            ${formatCustomDeliverablesBadges(st.custom_deliverables, st)}
                           </div>
                         ` : '<span class="text-slate-300 text-[10px]">--</span>'}
                       </td>
@@ -781,9 +856,16 @@ function getStaffAuditMatrixTemplate() {
                         `}
                       </td>
                       <td class="py-3 px-4 text-right">
-                        <button type="button" onclick="openEmployeeScreenshotModal('${emp.id}')" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-black text-xs rounded-xl shadow-xs transition-all flex items-center gap-1.5 ml-auto cursor-pointer">
-                          <i data-lucide="camera" class="w-3.5 h-3.5"></i> WhatsApp Card
-                        </button>
+                        <div class="flex items-center justify-end gap-1.5">
+                          <button type="button" onclick="openSendWhatsAppModal('${emp.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-1 cursor-pointer" title="Send today's attendance summary on WhatsApp">
+                            <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
+                            <span>WhatsApp</span>
+                          </button>
+                          <button type="button" onclick="openEmployeeAuditModal('${emp.id}')" class="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-1 cursor-pointer">
+                            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                            <span>Audit Card</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   `;
@@ -814,9 +896,17 @@ function getStaffAuditMatrixTemplate() {
                 <i data-lucide="chevron-right" class="w-4 h-4"></i>
               </button>
             </div>
-            <span class="text-xs font-black text-rose-600 bg-rose-50 px-3 py-1.5 rounded-xl border border-rose-200 flex items-center gap-1.5">
-              <i data-lucide="camera" class="w-4 h-4"></i> Ready for Screenshot: Use Win + Shift + S to Capture Card Below
-            </span>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200/80 flex items-center gap-1.5">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5 text-slate-400"></i> Verified Monthly Record
+              </span>
+              <button type="button" onclick="copyAuditCardText('${selectedEmp.id}')" class="text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl border border-slate-200 transition-colors cursor-pointer flex items-center gap-1.5">
+                <i data-lucide="copy" class="w-3.5 h-3.5 text-slate-500"></i> Copy Summary
+              </button>
+              <button type="button" onclick="openSendWhatsAppModal('${selectedEmp.id}')" class="text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5" title="Send today's attendance summary on WhatsApp">
+                <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Send WhatsApp
+              </button>
+            </div>
           </div>
 
           <!-- THE DIRECT CARD -->
@@ -826,37 +916,40 @@ function getStaffAuditMatrixTemplate() {
 
       <!-- POPUP MODAL (When clicked from Team Overview table) -->
       ${state.attendanceAuditModalOpen && selectedEmp ? `
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto animate-in" id="whatsapp-audit-modal-backdrop">
-          <div class="bg-white rounded-3xl max-w-4xl w-full p-6 shadow-2xl border border-slate-200 my-8 flex flex-col">
-            <!-- Modal Control Bar (Excluded from Screenshot) -->
-            <div class="flex items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
+        <div class="fixed inset-0 z-[999] flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-xs animate-in" id="audit-modal-backdrop" onclick="if (event.target.id === 'audit-modal-backdrop') closeEmployeeAuditModal();">
+          <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden" onclick="event.stopPropagation();">
+            <!-- Modal Sticky Header (Fixed at top, NEVER scrolls away) -->
+            <div class="shrink-0 bg-white border-b border-slate-200 px-5 py-3 flex items-center justify-between gap-3 z-30">
               <div class="flex items-center gap-2">
-                <button type="button" onclick="cycleAuditEmployee(-1)" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors cursor-pointer" title="Previous Employee">
+                <button type="button" onclick="cycleAuditEmployee(-1)" class="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors cursor-pointer" title="Previous Employee">
                   <i data-lucide="chevron-left" class="w-4 h-4"></i>
                 </button>
-                <select onchange="state.attendanceAuditSelectedEmpId = this.value; if (typeof renderAdminApp === 'function') renderAdminApp();" class="text-xs font-black border border-slate-200 rounded-xl px-3 py-1.5 bg-slate-50 text-slate-800 focus:outline-none">
+                <select onchange="state.attendanceAuditSelectedEmpId = this.value; if (typeof renderAdminApp === 'function') renderAdminApp();" class="text-xs font-bold border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500">
                   ${employees.map(e => `
                     <option value="${e.id}" ${e.id === selectedEmp.id ? 'selected' : ''}>
                       ${e.name} (${e.department}) - ${e.stats.ghost_days_count} Ghost Days
                     </option>
                   `).join('')}
                 </select>
-                <button type="button" onclick="cycleAuditEmployee(1)" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors cursor-pointer" title="Next Employee">
+                <button type="button" onclick="cycleAuditEmployee(1)" class="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors cursor-pointer" title="Next Employee">
                   <i data-lucide="chevron-right" class="w-4 h-4"></i>
                 </button>
               </div>
               <div class="flex items-center gap-2">
-                <span class="text-[11px] font-black text-rose-600 bg-rose-50 px-3 py-1 rounded-full border border-rose-200 flex items-center gap-1.5">
-                  <i data-lucide="camera" class="w-3.5 h-3.5"></i> Press Win + Shift + S to Screenshot for WhatsApp
-                </span>
-                <button type="button" onclick="closeEmployeeScreenshotModal()" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer">
-                  <i data-lucide="x" class="w-5 h-5"></i>
+                <button type="button" onclick="copyAuditCardText('${selectedEmp.id}')" class="text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg border border-slate-200 transition-colors cursor-pointer flex items-center gap-1.5" title="Copy text summary">
+                  <i data-lucide="copy" class="w-3.5 h-3.5 text-slate-500"></i> Copy Summary
+                </button>
+                <button type="button" onclick="closeEmployeeAuditModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 rounded-lg transition-colors cursor-pointer border border-slate-200 hover:border-rose-200 text-xs font-bold flex items-center gap-1" title="Close modal (or press Esc)">
+                  <i data-lucide="x" class="w-4 h-4"></i>
+                  <span>Close</span>
                 </button>
               </div>
             </div>
 
-            <!-- THE EMBEDDED SCREENSHOT CARD -->
-            ${renderSingleEmployeeAuditCardHtml(selectedEmp, data)}
+            <!-- Scrollable Modal Body (Only the card contents scroll) -->
+            <div class="flex-1 overflow-y-auto p-4 sm:p-5">
+              ${renderSingleEmployeeAuditCardHtml(selectedEmp, data)}
+            </div>
           </div>
         </div>
       ` : ''}
@@ -907,131 +1000,161 @@ function renderSingleEmployeeAuditCardHtml(selectedEmp, data) {
   const st = selectedEmp.stats;
 
   return `
-    <div id="employee-screenshot-capture-area" class="bg-white border-2 border-slate-300 rounded-2xl p-5 shadow-xs font-sans text-slate-900">
+    <div id="employee-screenshot-capture-area" class="bg-white border border-slate-200/90 rounded-xl p-4 shadow-xs font-sans text-slate-900">
       <!-- Card Header -->
-      <div class="flex items-start justify-between border-b-2 border-slate-200 pb-3 mb-3">
-        <div>
-          <div class="flex items-center gap-2 mb-0.5">
-            <span class="text-[10px] font-black uppercase tracking-widest text-indigo-700">Yana Technologies</span>
-            <span class="text-[9px] font-black px-2 py-0.5 rounded bg-slate-100 text-slate-700 uppercase">Staff Work & Attendance Audit</span>
+      <div class="flex items-start justify-between border-b border-slate-200 pb-3 mb-2.5">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden shadow-xs">
+            ${selectedEmp.profile_picture ? `<img src="${selectedEmp.profile_picture}" class="w-full h-full object-cover">` : selectedEmp.name.charAt(0)}
           </div>
-          <h3 class="text-xl font-black text-slate-900">${selectedEmp.name}</h3>
-          <p class="text-xs font-bold text-slate-500">${selectedEmp.department} &bull; ${selectedEmp.designation}</p>
+          <div>
+            <div class="flex items-center gap-2 mb-0.5">
+              <h3 class="text-base font-black text-slate-900 leading-tight">${selectedEmp.name}</h3>
+              <span class="text-[9px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600 uppercase border border-slate-200/60">
+                ${selectedEmp.department}
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 font-medium">${selectedEmp.designation} &bull; ${selectedEmp.email || 'N/A'}</p>
+          </div>
         </div>
-        <div class="text-right">
-          <span class="text-[11px] font-black uppercase text-slate-800 bg-slate-100 px-3 py-1 rounded-lg border border-slate-200">
-            Audit Period: ${data.month_label}
+        <div class="text-right shrink-0">
+          <span class="text-[10px] font-bold uppercase text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200/80 inline-block">
+            Period: ${data.month_label}
           </span>
-          <p class="text-[9px] text-slate-400 font-semibold mt-1">Verified Timesheet & Biometric Record</p>
+          <p class="text-[9px] text-slate-400 font-medium mt-1">Verified Timesheet & Attendance</p>
         </div>
       </div>
 
-      <!-- Discrepancy Alert Banner if ghost days exist -->
+      <!-- Discrepancy Alert Strip (Compact 34px) -->
       ${st.ghost_days_count > 0 ? `
-        <div class="mb-3 p-3 bg-rose-50 border-2 border-rose-300 rounded-xl flex items-center justify-between">
-          <div class="flex items-center gap-2 text-rose-800">
-            <i data-lucide="alert-triangle" class="w-5 h-5 text-rose-600 shrink-0"></i>
-            <div>
-              <p class="text-xs font-black uppercase tracking-wide">Work Entry Discrepancy Found</p>
-              <p class="text-[11px] font-semibold text-rose-700">Employee checked in on <strong>${st.ghost_days_count} days</strong> but logged <strong>ZERO tasks/work entries</strong>.</p>
-            </div>
+        <div class="mb-2.5 px-3 py-2 bg-rose-50/90 border border-rose-200 rounded-lg flex items-center justify-between text-xs">
+          <div class="flex items-center gap-2 text-rose-800 font-semibold">
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600 shrink-0"></i>
+            <span>Work Entry Discrepancy: Checked in on <strong>${st.ghost_days_count} days</strong> with <strong>0 tasks logged</strong>.</span>
           </div>
-          <span class="px-2.5 py-1 bg-rose-600 text-white font-black text-xs rounded-lg uppercase tracking-wider">
+          <span class="px-2 py-0.5 bg-rose-600 text-white font-bold text-[10px] rounded uppercase tracking-wider shrink-0">
             ${st.ghost_days_count} Flagged Days
           </span>
         </div>
       ` : `
-        <div class="mb-3 p-2 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-emerald-800 text-xs font-bold">
-          <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600"></i>
-          <span>100% Compliant: Every checked-in day has corresponding verified work entries.</span>
+        <div class="mb-2.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-2 text-emerald-800 text-xs font-semibold">
+          <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+          <span>100% Compliant &mdash; Every checked-in shift has corresponding verified work entries.</span>
         </div>
       `}
 
-      <!-- Monthly Metrics Strip -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center">
+      <!-- Monthly Metrics Strip (Dense 4-Column Grid) -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2.5 bg-slate-50/80 p-2 rounded-lg border border-slate-200/70 text-center">
         <div>
-          <span class="text-[9px] font-bold text-slate-400 uppercase">Days Present</span>
-          <p class="text-sm font-black text-slate-800">${st.days_present} Days</p>
+          <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Days Present</span>
+          <p class="text-xs font-black text-slate-800 mt-0.5">${st.days_present} Days</p>
         </div>
         <div>
-          <span class="text-[9px] font-bold text-slate-400 uppercase">Days Absent</span>
-          <p class="text-sm font-black ${st.days_absent > 0 ? 'text-rose-600' : 'text-slate-800'}">${st.days_absent} Days</p>
+          <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Days Absent</span>
+          <p class="text-xs font-black ${st.days_absent > 0 ? 'text-rose-600' : 'text-slate-800'} mt-0.5">${st.days_absent} Days</p>
         </div>
         <div>
-          <span class="text-[9px] font-bold text-slate-400 uppercase">Logged Work</span>
-          <p class="text-sm font-black text-indigo-600 font-mono">${st.total_hours_logged} hrs</p>
+          <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Work Logged</span>
+          <p class="text-xs font-black text-indigo-600 font-mono mt-0.5">${st.total_hours_logged} hrs</p>
         </div>
         <div>
-          <span class="text-[9px] font-bold text-slate-400 uppercase">${selectedEmp.is_content_creator ? 'Creative Deliverables' : 'Attendance Hours'}</span>
-          <p class="text-sm font-black text-slate-800 font-mono">
-            ${selectedEmp.is_content_creator ? `${st.total_reels}R &bull; ${st.total_posters}P &bull; ${st.total_videos}V` : `${st.total_attendance_hours} hrs`}
+          <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">${selectedEmp.is_content_creator ? 'Creative Output' : 'Biometric Hours'}</span>
+          <p class="text-xs font-black text-slate-800 font-mono mt-0.5">
+            ${selectedEmp.is_content_creator ? (
+              (st.custom_deliverables && Object.entries(st.custom_deliverables).some(([, v]) => Number(v) > 0))
+                ? Object.entries(st.custom_deliverables).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${v} ${k}`).join(' &bull; ')
+                : `${st.total_reels}R &bull; ${st.total_posters}P &bull; ${st.total_videos}V`
+            ) : `${st.total_attendance_hours} hrs`}
           </p>
         </div>
       </div>
 
-      <!-- Day-by-Day Audit Ledger (All 30/31 Days) -->
-      <div class="overflow-x-auto border border-slate-200 rounded-xl">
+      <!-- Day-by-Day Audit Ledger Table -->
+      <div class="border border-slate-200 rounded-lg overflow-hidden">
         <table class="w-full text-left text-xs border-collapse">
           <thead>
-            <tr class="bg-slate-100 text-slate-600 border-b border-slate-200 text-[9px] uppercase font-black tracking-wider">
+            <tr class="bg-slate-100 text-slate-600 border-b border-slate-200 text-[9px] uppercase font-bold tracking-wider">
               <th class="py-2 px-2.5">Date & Day</th>
               <th class="py-2 px-2">Check In</th>
               <th class="py-2 px-2">Check Out</th>
-              <th class="py-2 px-2">Att. Hrs</th>
+              <th class="py-2 px-2">Shift Hrs</th>
               <th class="py-2 px-2">Tasks Logged</th>
-              ${selectedEmp.is_content_creator ? '<th class="py-2 px-2">Creative Output</th>' : ''}
+              ${selectedEmp.is_content_creator ? '<th class="py-2 px-2">Creative Deliverables</th>' : ''}
               <th class="py-2 px-2.5 text-right">Audit Status</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 text-[11px]">
             ${selectedEmp.daily_records.map(d => {
-              let rowBg = 'hover:bg-slate-50';
+              let rowBg = 'hover:bg-slate-50/80';
               let statusBadgeHtml = '';
 
               if (d.compliance_status === 'SUNDAY') {
-                rowBg = 'bg-slate-50/70 text-slate-400 font-medium';
-                statusBadgeHtml = '<span class="px-2 py-0.5 rounded text-[9px] font-bold bg-slate-200 text-slate-600">☕ Sunday Off</span>';
+                rowBg = 'bg-sky-50/70 text-sky-900 font-medium';
+                statusBadgeHtml = '<span class="px-2 py-0.5 rounded text-[9px] font-bold text-sky-700 bg-sky-100 border border-sky-200">Weekly Off (Sun)</span>';
               } else if (d.compliance_status === 'HOLIDAY') {
-                rowBg = 'bg-blue-50/40 text-blue-800 font-medium';
-                statusBadgeHtml = `<span class="px-2 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-blue-800">🎉 ${d.holiday_name || 'Holiday'}</span>`;
+                rowBg = 'bg-blue-50/40 text-blue-900 font-medium';
+                statusBadgeHtml = `<span class="px-2 py-0.5 rounded text-[9px] font-semibold bg-blue-100 text-blue-700 border border-blue-200">🎉 ${d.holiday_name || 'Holiday'}</span>`;
               } else if (d.compliance_status === 'LEAVE') {
-                rowBg = 'bg-purple-50/40 text-purple-800 font-medium';
-                statusBadgeHtml = '<span class="px-2 py-0.5 rounded text-[9px] font-bold bg-purple-100 text-purple-800">🏖️ Leave</span>';
+                rowBg = 'bg-purple-50/40 text-purple-900 font-medium';
+                statusBadgeHtml = '<span class="px-2 py-0.5 rounded text-[9px] font-semibold bg-purple-100 text-purple-700 border border-purple-200">🏖️ Leave</span>';
               } else if (d.compliance_status === 'GHOST_NO_TASKS') {
-                rowBg = 'bg-rose-100/70 text-rose-950 font-black border-l-4 border-rose-600';
-                statusBadgeHtml = '<span class="px-2.5 py-0.5 rounded-full text-[9px] font-black bg-rose-600 text-white uppercase tracking-wider animate-pulse">🚨 CHECKED IN, 0 TASKS</span>';
+                rowBg = 'bg-rose-50/70 text-rose-950 font-bold border-l-3 border-rose-600';
+                statusBadgeHtml = '<span class="px-2 py-0.5 rounded text-[9px] font-bold bg-rose-100 text-rose-700 border border-rose-200">⚠️ 0 Tasks Logged</span>';
               } else if (d.compliance_status === 'DEFICIT_HOURS') {
-                rowBg = 'bg-amber-50/50 text-amber-900 font-bold';
-                statusBadgeHtml = `<span class="px-2 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800">⚠️ ${d.hours_logged}h Low</span>`;
+                rowBg = 'bg-amber-50/40 text-amber-900 font-medium';
+                statusBadgeHtml = `<span class="px-2 py-0.5 rounded text-[9px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">⚠️ ${d.hours_logged}h Low</span>`;
               } else if (d.compliance_status === 'COMPLIANT') {
                 rowBg = 'bg-white text-slate-800';
-                statusBadgeHtml = `<span class="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-100 text-emerald-800">✓ ${d.hours_logged}h Logged</span>`;
+                statusBadgeHtml = `<span class="px-2 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">✓ ${d.hours_logged}h Logged</span>`;
+              } else if (d.compliance_status === 'UPCOMING' || d.is_future) {
+                rowBg = 'bg-slate-50/40 text-slate-400';
+                statusBadgeHtml = '<span class="px-2 py-0.5 rounded text-[9px] font-semibold text-slate-400 bg-slate-100 border border-slate-200/60">Upcoming</span>';
               } else {
-                rowBg = 'bg-slate-50 text-slate-400';
-                statusBadgeHtml = '<span class="px-2 py-0.5 rounded text-[9px] font-bold bg-slate-200 text-slate-500">❌ Absent</span>';
+                rowBg = 'bg-rose-50/35 text-rose-900';
+                statusBadgeHtml = '<span class="px-2 py-0.5 rounded text-[9px] font-bold text-rose-700 bg-rose-100 border border-rose-200">Absent</span>';
               }
+
+              const isNonWorkingOrFuture = d.compliance_status === 'SUNDAY' || d.compliance_status === 'HOLIDAY' || d.compliance_status === 'UPCOMING' || d.compliance_status === 'LEAVE' || d.is_future;
 
               return `
                 <tr class="${rowBg} transition-colors">
-                  <td class="py-1.5 px-2.5 font-bold">
-                    ${d.day} ${d.day_name} <span class="text-[9px] text-slate-400 font-normal">(${d.date.slice(5)})</span>
+                  <td class="py-1 px-2.5 font-bold">
+                    ${d.day} ${d.day_name} <span class="text-[9px] opacity-70 font-normal">(${d.date.slice(5)})</span>
                   </td>
-                  <td class="py-1.5 px-2 font-mono">${d.check_in}</td>
-                  <td class="py-1.5 px-2 font-mono">${d.check_out}</td>
-                  <td class="py-1.5 px-2 font-mono font-bold">${d.attendance_hours > 0 ? d.attendance_hours + 'h' : '--'}</td>
-                  <td class="py-1.5 px-2">
-                    ${d.task_count > 0 ? `<strong>${d.hours_logged}h</strong> <span class="text-slate-400 text-[10px]">(${d.task_count} entries)</span>` : '<span class="text-rose-600 font-bold">0 entries</span>'}
+                  <td class="py-1 px-2 font-mono text-slate-600">${d.check_in}</td>
+                  <td class="py-1 px-2 font-mono text-slate-600">${d.check_out}</td>
+                  <td class="py-1 px-2 font-mono font-bold text-slate-700">${d.attendance_hours > 0 ? d.attendance_hours + 'h' : '--'}</td>
+                  <td class="py-1 px-2">
+                    ${d.task_count > 0
+                      ? `<strong>${d.hours_logged}h</strong> <span class="text-slate-400 text-[10px]">(${d.task_count} entries)</span>`
+                      : (d.compliance_status === 'SUNDAY'
+                          ? '<span class="text-sky-600/80 font-medium">Weekly Off</span>'
+                          : (isNonWorkingOrFuture
+                              ? `<span class="text-slate-400">${d.compliance_status === 'UPCOMING' || d.is_future ? '--' : d.compliance_badge}</span>`
+                              : '<span class="text-rose-600 font-bold">0 entries</span>'))}
                   </td>
                   ${selectedEmp.is_content_creator ? `
-                    <td class="py-1.5 px-2 font-bold">
-                      ${(d.reels > 0 || d.posters > 0 || d.videos > 0) ? `
-                        ${d.reels > 0 ? `<span class="text-purple-700">${d.reels}R </span>` : ''}
-                        ${d.posters > 0 ? `<span class="text-blue-700">${d.posters}P </span>` : ''}
-                        ${d.videos > 0 ? `<span class="text-amber-700">${d.videos}V</span>` : ''}
-                      ` : '<span class="text-slate-300">--</span>'}
+                    <td class="py-1 px-2 font-bold">
+                      ${(function() {
+                        const cfEntries = d.custom_deliverables && typeof d.custom_deliverables === 'object'
+                          ? Object.entries(d.custom_deliverables).filter(([, v]) => Number(v) > 0)
+                          : [];
+                        const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                        if (cfEntries.length > 0) {
+                          return cfEntries.map(([k, v]) => `<span class="text-purple-700 mr-1.5">${v} ${esc(k)}</span>`).join('');
+                        }
+                        if (d.reels > 0 || d.posters > 0 || d.videos > 0) {
+                          return `
+                            ${d.reels > 0 ? `<span class="text-purple-700">${d.reels}R </span>` : ''}
+                            ${d.posters > 0 ? `<span class="text-blue-700">${d.posters}P </span>` : ''}
+                            ${d.videos > 0 ? `<span class="text-amber-700">${d.videos}V</span>` : ''}
+                          `;
+                        }
+                        return '<span class="text-slate-300">--</span>';
+                      })()}
                     </td>
                   ` : ''}
-                  <td class="py-1.5 px-2.5 text-right">${statusBadgeHtml}</td>
+                  <td class="py-1 px-2.5 text-right">${statusBadgeHtml}</td>
                 </tr>
               `;
             }).join('')}
@@ -1039,10 +1162,363 @@ function renderSingleEmployeeAuditCardHtml(selectedEmp, data) {
         </table>
       </div>
 
-      <div class="mt-3 pt-2 border-t border-slate-200 flex justify-between items-center text-[9px] text-slate-400 font-bold uppercase">
-        <span>Yana OS Core Biometrics &times; Work Tracking Ledger</span>
-        <span>Official Agency Records &bull; Confidential</span>
+      <!-- Card Footer -->
+      <div class="mt-2.5 pt-2 border-t border-slate-100 flex justify-between items-center text-[9px] text-slate-400 font-medium">
+        <span>Yana OS &bull; Official Biometric & Work Audit Record</span>
+        <span>Confidential Internal Document</span>
       </div>
     </div>
   `;
 }
+
+// =====================================================================
+//      ROOTCHAT WHATSAPP ATTENDANCE NOTIFICATION CONTROLS
+// =====================================================================
+
+window.openSendWhatsAppModal = async function(employeeId) {
+  try {
+    showToast("Loading employee attendance preview...", "info");
+    const res = await apiFetch(`/attendance/whatsapp/preview/${employeeId}`);
+    const preview = res.preview || {};
+
+    const modalHtml = `
+      <div class="space-y-4 text-left">
+        <!-- Employee & Status Header -->
+        <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 font-black flex items-center justify-center text-sm shadow-xs">
+              ${(preview.name || 'E').charAt(0)}
+            </div>
+            <div>
+              <h4 class="text-sm font-black text-slate-900">${preview.full_name}</h4>
+              <p class="text-xs text-slate-500 font-mono flex items-center gap-1">
+                <i data-lucide="phone" class="w-3 h-3 text-slate-400"></i>
+                ${preview.clean_phone ? preview.masked_phone : '<span class="text-rose-500 font-bold">No Contact Number</span>'}
+              </p>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-xs font-bold uppercase ${preview.attendance_status === 'present' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-rose-100 text-rose-800 border border-rose-200'}">
+            ${preview.attendance_status}
+          </span>
+        </div>
+
+        <!-- WhatsApp Live Chat Bubble Preview -->
+        <div>
+          <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1.5">
+            <i data-lucide="message-square" class="w-3 h-3 text-emerald-600"></i> WhatsApp Message Preview (Meta Template: attendance_status_new)
+          </label>
+          <div class="bg-[#dcf8c6] border border-emerald-200/80 text-slate-800 p-4 rounded-2xl rounded-tr-xs shadow-xs text-xs font-sans leading-relaxed">
+            <div class="font-bold text-slate-900 border-b border-emerald-300/60 pb-1 mb-2 flex items-center justify-between">
+              <span>*Today's Attendance Status*</span>
+              <span class="text-[9px] text-emerald-800/80 font-mono">RootChat API</span>
+            </div>
+            <p class="font-semibold">Dear *<span id="wa-preview-name">${preview.name}</span>*,</p>
+            <p class="mt-1.5">Today your working hours were <span id="wa-preview-hours" class="font-bold text-indigo-700">${preview.working_hours}</span>.</p>
+            <p class="mt-1">Attendence Status : <span id="wa-preview-status" class="font-bold capitalize text-emerald-800">${preview.attendance_status}</span>.</p>
+            <p class="mt-1">Remark : <span id="wa-preview-remark" class="font-medium text-slate-800">${preview.remark}</span></p>
+            <p class="mt-2 text-slate-500 font-medium text-[11px]">Thank You</p>
+          </div>
+        </div>
+
+        <!-- Customizable Remark Form -->
+        <div class="space-y-1.5">
+          <label for="wa-custom-remark-input" class="block text-xs font-bold text-slate-700">
+            Remark / Discrepancy Note (Customizable)
+          </label>
+          <input type="text" id="wa-custom-remark-input" value="${preview.remark || ''}" oninput="document.getElementById('wa-preview-remark').innerText = this.value || 'Standard Record';" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+          <p class="text-[10px] text-slate-400">Editing this note updates the fourth template variable in the live WhatsApp message.</p>
+        </div>
+
+        <!-- Dry Run Safety Toggle -->
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5">
+          <input type="checkbox" id="wa-single-dry-run" checked class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer">
+          <label for="wa-single-dry-run" class="text-xs text-amber-900 leading-snug cursor-pointer select-none">
+            <strong>Dry Run Simulation Mode (Safety Enabled):</strong> Logs and validates payload structure without dispatching real WhatsApp message to employee. Uncheck only when ready to send live.
+          </label>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-800 rounded-xl transition-colors cursor-pointer">
+            Cancel
+          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="openWhatsAppTestModal({ name: '${preview.name}', hours: '${preview.working_hours}', status: '${preview.attendance_status}', remark: '${preview.remark}' })" class="px-3 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5">
+              <i data-lucide="smartphone" class="w-3.5 h-3.5 text-slate-500"></i> Test on My Phone
+            </button>
+            <button type="button" onclick="executeSendSingleWhatsApp('${preview.employee_id}')" ${!preview.clean_phone ? 'disabled' : ''} class="px-4 py-2 text-xs font-bold text-white rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer ${!preview.clean_phone ? 'bg-slate-300 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700'}">
+              <i data-lucide="send" class="w-3.5 h-3.5"></i> Send WhatsApp Status
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    openModal("WhatsApp Attendance Dispatch", modalHtml);
+    const content = document.getElementById("modal-content");
+    if (content) {
+      content.classList.remove("max-w-2xl", "max-w-3xl", "max-w-4xl", "max-w-6xl");
+      content.classList.add("max-w-lg");
+    }
+    if (window.lucide) lucide.createIcons();
+
+  } catch (err) {
+    console.error("Failed to load WhatsApp preview:", err);
+    showToast(err.message || "Failed to load WhatsApp preview.", "error");
+  }
+};
+
+window.executeSendSingleWhatsApp = async function(employeeId) {
+  const remarkInput = document.getElementById("wa-custom-remark-input");
+  const dryRunCheck = document.getElementById("wa-single-dry-run");
+
+  const customRemark = remarkInput ? remarkInput.value : null;
+  const isDryRun = dryRunCheck ? dryRunCheck.checked : false;
+
+  try {
+    showToast(isDryRun ? "Simulating WhatsApp dispatch..." : "Sending live WhatsApp message...", "info");
+    const res = await apiFetch("/attendance/whatsapp/send-single", {
+      method: "POST",
+      body: {
+        employee_id: employeeId,
+        custom_remark: customRemark,
+        dry_run: isDryRun
+      }
+    });
+
+    closeModal();
+    if (res.status === "failed" || (res.dispatch_result && !res.dispatch_result.success)) {
+      showToast(res.message || "Failed to dispatch WhatsApp message.", "error");
+    } else {
+      showToast(res.message || "WhatsApp message processed successfully!", isDryRun ? "info" : "success");
+    }
+
+  } catch (err) {
+    console.error("WhatsApp dispatch error:", err);
+    showToast(err.message || "Failed to send WhatsApp message.", "error");
+  }
+};
+
+window.openWhatsAppBroadcastModal = function() {
+  const modalHtml = `
+    <div class="space-y-4 text-left">
+      <div class="bg-indigo-50/70 border border-indigo-100 rounded-2xl p-4 flex items-start gap-3">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+          <i data-lucide="send" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <h4 class="text-xs font-black text-slate-900">Broadcast Today's Attendance to All Staff</h4>
+          <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+            This dispatches the official RootChat Meta WhatsApp template (<code>attendance_status_new</code>) to active staff members with their personalized working hours, attendance status, and task remarks for today.
+          </p>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Target Staff Filter</label>
+          <select id="wa-broadcast-filter" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 font-bold text-slate-800">
+            <option value="all">All Active Staff (Present, Absent, On-Leave)</option>
+            <option value="checked_in">Only Checked-In Staff</option>
+            <option value="discrepancies">Only Discrepancies & Ghost Days (0 Tasks Logged)</option>
+            <option value="absent">Only Absent Staff</option>
+          </select>
+        </div>
+
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5">
+          <input type="checkbox" id="wa-broadcast-dry-run" checked class="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+          <label for="wa-broadcast-dry-run" class="text-xs text-amber-900 leading-snug cursor-pointer select-none">
+            <strong>Dry Run Simulation Mode (Safety Guard):</strong> Simulates the entire broadcast process, checking phone validity and assembling payloads without sending live messages to staff. Uncheck only for real broadcast.
+          </label>
+        </div>
+      </div>
+
+      <div id="wa-broadcast-results-container" class="hidden"></div>
+
+      <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2" id="wa-broadcast-actions">
+        <button type="button" onclick="closeModal()" class="px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-800 rounded-xl transition-colors cursor-pointer">
+          Cancel
+        </button>
+        <button type="button" id="wa-start-broadcast-btn" onclick="executeWhatsAppBroadcast()" class="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
+          <i data-lucide="radio" class="w-3.5 h-3.5"></i> Start Broadcast Dispatch
+        </button>
+      </div>
+    </div>
+  `;
+
+  openModal("Broadcast WhatsApp Attendance Status", modalHtml);
+  const content = document.getElementById("modal-content");
+  if (content) {
+    content.classList.remove("max-w-2xl", "max-w-3xl", "max-w-4xl", "max-w-6xl");
+    content.classList.add("max-w-lg");
+  }
+  if (window.lucide) lucide.createIcons();
+};
+
+window.executeWhatsAppBroadcast = async function() {
+  const filterSelect = document.getElementById("wa-broadcast-filter");
+  const dryRunCheck = document.getElementById("wa-broadcast-dry-run");
+  const resultsContainer = document.getElementById("wa-broadcast-results-container");
+  const btn = document.getElementById("wa-start-broadcast-btn");
+
+  const filter = filterSelect ? filterSelect.value : "all";
+  const isDryRun = dryRunCheck ? dryRunCheck.checked : false;
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Processing Broadcast...`;
+    if (window.lucide) lucide.createIcons();
+  }
+
+  try {
+    showToast(isDryRun ? "Running broadcast simulation..." : "Dispatching live WhatsApp messages...", "info");
+    const res = await apiFetch("/attendance/whatsapp/broadcast-daily", {
+      method: "POST",
+      body: { filter, dry_run: isDryRun }
+    });
+
+    if (resultsContainer) {
+      resultsContainer.classList.remove("hidden");
+      resultsContainer.innerHTML = `
+        <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
+          <div class="flex items-center justify-between font-bold">
+            <span class="text-slate-700">${isDryRun ? '[DRY RUN] Broadcast Summary' : 'Broadcast Completed'}</span>
+            <span class="text-emerald-700 font-mono">${res.sent_count} / ${res.total_staff} Processed</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center text-[10px] font-bold pt-1">
+            <div class="p-1.5 bg-emerald-50 text-emerald-800 rounded border border-emerald-200">
+              ${res.sent_count} ${isDryRun ? 'Simulated' : 'Sent'}
+            </div>
+            <div class="p-1.5 bg-amber-50 text-amber-800 rounded border border-amber-200">
+              ${res.skipped_no_phone} No Phone
+            </div>
+            <div class="p-1.5 bg-rose-50 text-rose-800 rounded border border-rose-200">
+              ${res.failed_count} Failed
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    showToast(`Broadcast completed: ${res.sent_count} processed.`, "success");
+
+  } catch (err) {
+    console.error("Broadcast error:", err);
+    showToast(err.message || "Failed to complete broadcast.", "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5"></i> Done`;
+      if (window.lucide) lucide.createIcons();
+    }
+  }
+};
+
+window.openWhatsAppTestModal = function(defaults = {}) {
+  const modalHtml = `
+    <div class="space-y-4 text-left">
+      <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 flex items-start gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="smartphone" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <h4 class="text-xs font-black text-slate-900">WhatsApp Gateway Direct Test</h4>
+          <p class="text-[10px] text-slate-500 mt-0.5">
+            Send a real or simulated template message to your own personal phone number to verify token and Meta template delivery safely without touching real employee numbers.
+          </p>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Target Mobile Number (With or Without +91)</label>
+          <input type="text" id="wa-test-phone" placeholder="e.g. 9460771126 or +919460771126" class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl font-mono focus:outline-none focus:ring-1 focus:ring-emerald-500">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Employee Name (Param 1)</label>
+            <input type="text" id="wa-test-name" value="${defaults.name || 'Yogesh'}" class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Working Hours (Param 2)</label>
+            <input type="text" id="wa-test-hours" value="${defaults.hours || '9.2h'}" class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Attendance Status (Param 3)</label>
+            <input type="text" id="wa-test-status" value="${defaults.status || 'present'}" class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Remark (Param 4)</label>
+            <input type="text" id="wa-test-remark" value="${defaults.remark || 'Logged 4 tasks'}" class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none">
+          </div>
+        </div>
+
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex items-start gap-2">
+          <input type="checkbox" id="wa-test-dry-run" class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer">
+          <label for="wa-test-dry-run" class="text-xs text-amber-900 cursor-pointer select-none">
+            Dry Run (Leave unchecked to send real live WhatsApp message to your phone)
+          </label>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+        <button type="button" onclick="closeModal()" class="px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-800 rounded-xl transition-colors cursor-pointer">
+          Cancel
+        </button>
+        <button type="button" onclick="executeTestWhatsAppSend()" class="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
+          <i data-lucide="send" class="w-3.5 h-3.5"></i> Send Test Message
+        </button>
+      </div>
+    </div>
+  `;
+
+  openModal("Test WhatsApp Gateway Delivery", modalHtml);
+  const content = document.getElementById("modal-content");
+  if (content) {
+    content.classList.remove("max-w-2xl", "max-w-3xl", "max-w-4xl", "max-w-6xl");
+    content.classList.add("max-w-md");
+  }
+  if (window.lucide) lucide.createIcons();
+};
+
+window.executeTestWhatsAppSend = async function() {
+  const phone = document.getElementById("wa-test-phone")?.value;
+  const name = document.getElementById("wa-test-name")?.value;
+  const hours = document.getElementById("wa-test-hours")?.value;
+  const status = document.getElementById("wa-test-status")?.value;
+  const remark = document.getElementById("wa-test-remark")?.value;
+  const isDryRun = document.getElementById("wa-test-dry-run")?.checked || false;
+
+  if (!phone || !phone.trim()) {
+    showToast("Please enter a target mobile number.", "warning");
+    return;
+  }
+
+  try {
+    showToast(isDryRun ? "Simulating test dispatch..." : "Sending live test to WhatsApp...", "info");
+    const res = await apiFetch("/attendance/whatsapp/test-send", {
+      method: "POST",
+      body: {
+        target_phone: phone.trim(),
+        employee_name: name,
+        working_hours: hours,
+        attendance_status: status,
+        remark: remark,
+        dry_run: isDryRun
+      }
+    });
+
+    closeModal();
+    if (res.status === "failed" || (res.dispatch_result && !res.dispatch_result.success)) {
+      showToast(res.message || "Failed to dispatch test WhatsApp message.", "error");
+    } else {
+      showToast(res.message || "Test dispatched successfully!", isDryRun ? "info" : "success");
+    }
+
+  } catch (err) {
+    console.error("Test send error:", err);
+    showToast(err.message || "Failed to send test message.", "error");
+  }
+};

@@ -14,11 +14,11 @@
 
   // --- Real-Time Model Pricing (Rates per 1M tokens) & Currency Constants ---
   const MODEL_PRICING = {
-    claude: { in: 3.00, out: 15.00, label: "Claude 3.5 Sonnet" },
-    gemini: { in: 0.15, out: 0.60, label: "Gemini 2.0 Flash" },
+    claude: { in: 2.00, out: 10.00, label: "Claude 3.5 Sonnet" },
+    gemini: { in: 0.15, out: 0.60, label: "Gemini 3.5 Flash Lite" },
     qwen3_4b: { in: 1.00, out: 3.00, label: "Ollama qwen3:4b" }
   };
-  const USD_TO_INR_RATE = 86.0;
+  const USD_TO_INR_RATE = 93.49;
 
   window.PLATFORM_AGENT_CONFIG = {
     mode: "live", // 'live' attempts backend SSE; falls back to operational simulation if offline
@@ -46,11 +46,11 @@
     },
     gemini: {
       id: "gemini",
-      name: "Gemini 2.0 Flash",
-      tag: "High-Speed Execution",
+      name: "Gemini 3.5 Flash Lite",
+      tag: "Cloud • High-Speed Execution",
       context: "1M context",
       badgeColor: "bg-sky-50 text-sky-700 border-sky-200",
-      description: "Ultra-fast response latency with massive context capacity for extensive documentation retrieval."
+      description: "Ultra-fast cloud response latency with massive context capacity for extensive documentation retrieval."
     }
   };
 
@@ -90,11 +90,23 @@
       tool: "retrival",
       description: "Hybrid vector search across project briefs, SRS documents, and company policies.",
       status: "active"
+    },
+    {
+      id: "analyze_financial_spreadsheet",
+      name: "Financial Spreadsheet Parser & Ingestion Engine",
+      tool: "analyze_financial_spreadsheet",
+      description: "Parses Excel/CSV ledgers, profiles columns, reconciles clients, and screens duplicate payments.",
+      status: "active"
     }
   ];
 
   // --- Enterprise Prompt Starters (Reflecting real platform actions with customizable templates) ---
   const PROMPT_SUGGESTIONS = [
+    {
+      title: "Reconcile Financial Spreadsheet",
+      desc: "Analyze Vyapar/Tally Excel ledger, reconcile client payments, and import into DB.",
+      template: "Audit the attached Excel ledger, profile column values, identify new clients, and screen for duplicate payment entries before committing."
+    },
     {
       title: "Create Client & Assign Team",
       desc: "Provision a client, set up their project, and allocate developers.",
@@ -128,8 +140,12 @@
   // Active HTTP AbortController for true cancellation (Hard Stop)
   let activeAbortController = null;
 
+  const isLocalHost = ["127.0.0.1", "localhost"].includes(window.location.hostname || "");
   const storedModelKey = localStorage.getItem(STORAGE_KEY_SELECTED_MODEL);
-  const initialActiveModel = (storedModelKey && MODELS[storedModelKey]) ? storedModelKey : "qwen3_4b";
+  let initialActiveModel = (storedModelKey && MODELS[storedModelKey]) ? storedModelKey : (isLocalHost ? "qwen3_4b" : "gemini");
+  if (!isLocalHost && initialActiveModel === "qwen3_4b") {
+    initialActiveModel = "gemini";
+  }
   if (storedModelKey !== initialActiveModel) {
     localStorage.setItem(STORAGE_KEY_SELECTED_MODEL, initialActiveModel);
   }
@@ -142,9 +158,12 @@
     activeModel: initialActiveModel,
     toolsEnabled: true,
     isGenerating: false,
+    streamingSessionId: null,
+    streamingMsgId: null,
     searchFilter: "",
     templateFilter: ""
   };
+  let hasInitializedAIChat = false;
 
   // =========================================================================
   // 1. Token Estimation & Cost Computation Utility
@@ -330,6 +349,7 @@
     const popover = document.getElementById("ai-history-popover");
     if (popover) popover.classList.add("hidden");
     renderChatInterface();
+    hydrateSessionMessagesFromServer(sessionId);
   };
 
   window.deleteAIChatSession = function (sessionId, event) {
@@ -343,6 +363,18 @@
     }
     saveSessionsToStorage();
     renderChatInterface();
+
+    // Sync deletion to backend DB (non-blocking)
+    try {
+      const token = localStorage.getItem("yana_os_token");
+      const apiUrl = (typeof CONFIG !== "undefined" && CONFIG.API_BASE_URL) ? CONFIG.API_BASE_URL : "http://127.0.0.1:8000";
+      if (token && sessionId) {
+        fetch(`${apiUrl}/agent/sessions/${encodeURIComponent(sessionId)}`, {
+          method: "DELETE",
+          headers: { "Authorization": `Bearer ${token}` }
+        }).catch(() => {});
+      }
+    } catch (e) {}
   };
 
   window.clearActiveChatMessages = function () {
@@ -928,9 +960,12 @@ Enter an instruction above or choose one of the prompt starters to begin.`
 
     // 2. Prepare Assistant Message
     chatState.isGenerating = true;
+    chatState.streamingSessionId = s.id;
+    chatState.streamingMsgId = assistantMsgId;
     updateGenerationControls();
 
     const startTime = Date.now();
+    let clientFirstTokenAt = null;
     const assistantMsg = {
       id: assistantMsgId,
       role: "assistant",
@@ -941,9 +976,11 @@ Enter an instruction above or choose one of the prompt starters to begin.`
       timestamp: new Date().toISOString(),
       isStreaming: true,
       tokens: { prompt: userTokens + 24, completion: 0, total: userTokens + 24 },
-      latencyMs: 0
+      latencyMs: 0,
+      ttftMs: null
     };
     s.messages.push(assistantMsg);
+    saveSessionsToStorage();
     renderMessagesList();
     scrollToChatBottom();
 
@@ -1013,6 +1050,7 @@ Enter an instruction above or choose one of the prompt starters to begin.`
                     startTime: Date.now(),
                     latencyMs: null
                   });
+                  saveSessionsToStorage();
                   renderMessagesList();
                   scrollToChatBottom();
                 } else if (data.event === "tool_end") {
@@ -1025,17 +1063,33 @@ Enter an instruction above or choose one of the prompt starters to begin.`
                     targetTool.isError = Boolean(data.is_error);
                     targetTool.latencyMs = Date.now() - targetTool.startTime;
                   }
+                  saveSessionsToStorage();
                   renderMessagesList();
                   scrollToChatBottom();
                 } else if (data.event === "token") {
+                  if (clientFirstTokenAt === null && data.content) {
+                    clientFirstTokenAt = Date.now();
+                    assistantMsg.ttftMs = clientFirstTokenAt - startTime;
+                  }
                   assistantMsg.content += data.content;
                   renderAssistantStreamingContent(assistantMsgId, assistantMsg.content);
                   scrollToChatBottom();
                 } else if (data.event === "done") {
+                  if (data.ttft_ms !== undefined && data.ttft_ms !== null) {
+                    assistantMsg.ttftMs = Number(data.ttft_ms);
+                  }
                   if (data.final_answer && !assistantMsg.content) {
                     assistantMsg.content = data.final_answer;
                     renderAssistantStreamingContent(assistantMsgId, assistantMsg.content);
                     scrollToChatBottom();
+                  }
+                  if (data.usage && data.usage.has_provider_usage) {
+                    assistantMsg.tokens = {
+                      prompt: data.usage.prompt_tokens || assistantMsg.tokens.prompt,
+                      completion: data.usage.completion_tokens || estimateTokens(assistantMsg.content),
+                      total: data.usage.total_tokens || ((data.usage.prompt_tokens || 0) + (data.usage.completion_tokens || 0)),
+                      source: "provider_usage"
+                    };
                   }
                 } else if (data.event === "error") {
                   const rawErr = String(data.error || "");
@@ -1118,10 +1172,14 @@ Enter an instruction above or choose one of the prompt starters to begin.`
     const totalDurationMs = Date.now() - startTime;
     assistantMsg.isStreaming = false;
     assistantMsg.latencyMs = totalDurationMs;
-    assistantMsg.tokens.completion = estimateTokens(assistantMsg.content);
-    assistantMsg.tokens.total = assistantMsg.tokens.prompt + assistantMsg.tokens.completion;
+    if (assistantMsg.tokens.source !== "provider_usage") {
+      assistantMsg.tokens.completion = estimateTokens(assistantMsg.content);
+      assistantMsg.tokens.total = assistantMsg.tokens.prompt + assistantMsg.tokens.completion;
+    }
 
     chatState.isGenerating = false;
+    chatState.streamingSessionId = null;
+    chatState.streamingMsgId = null;
     saveSessionsToStorage();
     renderChatInterface();
   }
@@ -1129,6 +1187,8 @@ Enter an instruction above or choose one of the prompt starters to begin.`
   window.stopAIGeneration = function () {
     if (!chatState.isGenerating) return;
     chatState.isGenerating = false;
+    chatState.streamingSessionId = null;
+    chatState.streamingMsgId = null;
 
     // 1. Immediately abort active browser fetch connection
     if (activeAbortController) {
@@ -1373,6 +1433,19 @@ Enter an instruction above or choose one of the prompt starters to begin.`
                     <i data-lucide="layout-template" class="w-3 h-3 text-indigo-600"></i>
                     <span class="text-[11px] font-medium text-zinc-700">Templates</span>
                   </button>
+
+                  <!-- Attach Spreadsheet Button -->
+                  <button
+                    type="button"
+                    id="ai-attach-spreadsheet-btn"
+                    onclick="document.getElementById('ai-chat-spreadsheet-input').click()"
+                    title="Attach & Analyze Financial Spreadsheet (.xlsx, .xls, .csv)"
+                    class="flex items-center gap-1.5 px-2 py-0.5 rounded border border-zinc-200 bg-zinc-50 hover:bg-indigo-50 hover:border-indigo-200 text-zinc-700 hover:text-indigo-700 transition-colors text-xs font-medium cursor-pointer"
+                  >
+                    <i data-lucide="file-spreadsheet" class="w-3 h-3 text-emerald-600"></i>
+                    <span class="text-[11px] font-medium">Attach Ledger</span>
+                  </button>
+                  <input type="file" id="ai-chat-spreadsheet-input" accept=".xlsx,.xls,.csv" onchange="if(this.files.length) { window.handleAIChatSpreadsheetUpload(this.files[0]); this.value = ''; }" class="hidden">
 
                   <span class="text-[10px] text-zinc-400 font-mono" id="ai-input-token-preview">~0 tok</span>
                 </div>
@@ -1972,6 +2045,7 @@ Enter an instruction above or choose one of the prompt starters to begin.`
             <!-- Primary Message Content -->
             <div class="ai-assistant-body p-4 sm:p-5 ai-markdown-content" id="ai-msg-body-${m.id}">
               ${bodyContent}
+              ${m.customCardHtml || ''}
             </div>
 
             <!-- Granular Telemetry Ribbon -->
@@ -1989,9 +2063,13 @@ Enter an instruction above or choose one of the prompt starters to begin.`
                 <span class="ai-telemetry-badge text-emerald-800 bg-emerald-50/80 border-emerald-200 font-semibold" title="Estimated Message Cost: ${aiCost.usdFormatted} (~${aiCost.inrFormatted})">
                   <i data-lucide="dollar-sign" class="w-3 h-3 text-emerald-600"></i> ${aiCost.usdFormatted} <span class="text-zinc-500 font-normal text-[9px]">(~${aiCost.inrFormatted})</span>
                 </span>
-                <span class="ai-telemetry-badge" title="Response Latency">
+                <span class="ai-telemetry-badge" title="Total Response Latency">
                   <i data-lucide="clock" class="w-3 h-3 text-zinc-500"></i> ${durationSec}s
                 </span>
+                ${m.ttftMs ? `
+                <span class="ai-telemetry-badge text-indigo-700 bg-indigo-50/70 border-indigo-200" title="Time To First Token (TTFT)">
+                  <i data-lucide="zap" class="w-3 h-3 text-indigo-600"></i> TTFT: ${Math.round(m.ttftMs)}ms
+                </span>` : ""}
               </div>
 
               <div class="flex items-center gap-2 text-[11px] text-zinc-400">
@@ -2020,6 +2098,7 @@ Enter an instruction above or choose one of the prompt starters to begin.`
         return m.role === "user" ? renderUserMessage(m) : renderAssistantMessage(m);
       })
       .join("");
+    if (window.lucide) lucide.createIcons();
   }
 
   // =========================================================================
@@ -2389,12 +2468,405 @@ Enter an instruction above or choose one of the prompt starters to begin.`
     }
   });
 
+  // --- AI Financial Ledger Spreadsheet Ingestion Engine ---
+  window.handleAIChatSpreadsheetUpload = async function (file) {
+    if (!file) return;
+    const fname = file.name.toLowerCase();
+    if (!fname.endsWith(".xlsx") && !fname.endsWith(".xls") && !fname.endsWith(".csv")) {
+      showToast("Invalid format. Please select an .xlsx, .xls, or .csv spreadsheet.", "error");
+      return;
+    }
+
+    const s = getActiveSession();
+    if (!s) return;
+
+    const formatBytes = (bytes) => {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / 1048576).toFixed(1) + " MB";
+    };
+
+    const userMsgId = "msg_user_" + Date.now();
+    const assistantMsgId = "msg_ai_" + (Date.now() + 1);
+
+    // 1. Add User Prompt
+    const userPrompt = `📎 Uploaded Financial Spreadsheet: **${file.name}** (${formatBytes(file.size)})\n\nPlease analyze this ledger, profile all transaction columns, categorize sales vs payments, check for existing or new clients, and screen for duplicate entries.`;
+    const userTokens = estimateTokens(userPrompt);
+
+    s.messages.push({
+      id: userMsgId,
+      role: "user",
+      content: userPrompt,
+      timestamp: new Date().toISOString(),
+      tokens: { prompt: userTokens, completion: 0, total: userTokens }
+    });
+
+    if (s.messages.length === 1) {
+      s.title = `Audit: ${file.name}`;
+    }
+    s.updatedAt = new Date().toISOString();
+    saveSessionsToStorage();
+
+    // 2. Prepare Assistant Message in analyzing state
+    chatState.isGenerating = true;
+    updateGenerationControls();
+
+    const assistantMsg = {
+      id: assistantMsgId,
+      role: "assistant",
+      model: chatState.activeModel,
+      content: "",
+      thinking: `Uploading ${file.name} to AI financial parsing engine. Profiling column distributions, linking clients, and detecting duplicates...`,
+      toolCalls: [
+        {
+          id: "tool_" + Date.now(),
+          name: "analyze_financial_spreadsheet",
+          input: { filename: file.name, size_bytes: file.size },
+          status: "running"
+        }
+      ],
+      timestamp: new Date().toISOString(),
+      isStreaming: true,
+      tokens: { prompt: userTokens + 40, completion: 0, total: userTokens + 40 },
+      latencyMs: 0
+    };
+    s.messages.push(assistantMsg);
+    renderMessagesList();
+    scrollToChatBottom();
+
+    const startTime = Date.now();
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const data = await apiFetch("/projects/transactions/analyze", {
+        method: "POST",
+        body: formData
+      });
+
+      window.cachedAnalyzedSpreadsheets = window.cachedAnalyzedSpreadsheets || {};
+      window.cachedAnalyzedSpreadsheets[data.import_token] = data;
+
+      const sum = data.summary || {};
+      const formatNumber = n => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const totalVol = (sum.total_payments_amount || 0) + (sum.total_invoices_amount || 0);
+
+      // Tool Completed Info
+      assistantMsg.toolCalls[0].status = "completed";
+      assistantMsg.toolCalls[0].output = {
+        total_rows: sum.total_rows,
+        total_volume: totalVol,
+        inflows: sum.total_payments_amount,
+        invoices: sum.total_invoices_amount,
+        new_clients: sum.new_clients_count,
+        potential_duplicates: sum.potential_duplicates_count
+      };
+      assistantMsg.toolCalls[0].latencyMs = Date.now() - startTime;
+
+      // Build AI Agent Structured Response
+      let content = `### 📊 AI Financial Analysis Complete: \`${data.filename || file.name}\`\n\n`;
+      content += `I have parsed the spreadsheet and reconciled **${sum.total_rows || 0} financial transactions** with a total recognized volume of **₹${formatNumber(totalVol)}**.\n\n`;
+      content += `#### 🔍 Reconciled Breakdown:\n`;
+      content += `- **Realized Inflows (Payments):** ${sum.total_payments_count || 0} transactions totaling **₹${formatNumber(sum.total_payments_amount)}**\n`;
+      content += `- **Sales / Receivables:** ${sum.total_invoices_count || 0} records totaling **₹${formatNumber(sum.total_invoices_amount)}**\n`;
+      if (sum.total_estimates_count > 0) {
+        content += `- **Estimates / Quotations:** ${sum.total_estimates_count} quotation leads totaling **₹${formatNumber(sum.total_estimates_amount)}** *(unselected by default to prevent inflating revenue)*\n`;
+      }
+      content += `- **Client Registry Matching:** **${sum.new_clients_count || 0} new clients** identified for automatic onboarding; remaining parties linked to existing clients.\n`;
+      if (sum.potential_duplicates_count > 0) {
+        content += `- ⚠️ **Duplicate Warning:** Detected **${sum.potential_duplicates_count} potential duplicates** already in database (unselected by default).\n`;
+      }
+
+      content += `\n*The entries are prepared with Zero Accidental Writes. Would you like me to enter these verified transactions into the YANA OS database?*`;
+
+      assistantMsg.content = content;
+      assistantMsg.thinking = `Completed statistical profiling for ${Object.keys(data.column_profiles || {}).length} columns. Sanitized currencies, reconciled client records, and verified invoice reference uniqueness. Awaiting admin approval.`;
+      assistantMsg.isStreaming = false;
+      assistantMsg.latencyMs = Date.now() - startTime;
+
+      const selectedCount = (data.entries || []).filter(e => e.selected_by_default).length;
+
+      // Interactive Action Card inside AI Chat
+      assistantMsg.customCardHtml = `
+        <div class="mt-4 p-4 rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-white to-slate-50 shadow-xs space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2 text-xs font-bold text-slate-800">
+              <i data-lucide="sparkles" class="w-4 h-4 text-indigo-600"></i>
+              <span>Financial Action Required (${selectedCount} Ready to Ingest)</span>
+            </div>
+            <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+              ₹${formatNumber(totalVol)} Volume
+            </span>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Choose whether to review and customize individual entries in the interactive ledger, or approve direct ingestion of verified transactions into the database now.
+          </p>
+          <div class="flex flex-wrap items-center gap-2 pt-1" id="ai-action-btns-${data.import_token}">
+            <button type="button" onclick="window.openTransactionImportWithData('${data.import_token}')" class="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs flex items-center gap-1.5 cursor-pointer transition-all">
+              <i data-lucide="table" class="w-3.5 h-3.5"></i>
+              <span>Review in Detailed Ledger (${selectedCount})</span>
+            </button>
+            <button type="button" onclick="window.confirmAIChatIngestion('${data.import_token}')" class="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 cursor-pointer transition-all">
+              <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+              <span>Approve & Enter into Database</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      s.updatedAt = new Date().toISOString();
+      saveSessionsToStorage();
+      renderMessagesList();
+      scrollToChatBottom();
+      showToast("Spreadsheet analyzed! Review details in chat.", "success");
+
+    } catch (err) {
+      console.error("AI Spreadsheet Analysis Error:", err);
+      assistantMsg.isStreaming = false;
+      assistantMsg.thinking = "Analysis failed due to an error.";
+      assistantMsg.content = `❌ **Spreadsheet Analysis Error:** ${err.message || "Unable to parse file."}`;
+      if (assistantMsg.toolCalls && assistantMsg.toolCalls[0]) {
+        assistantMsg.toolCalls[0].status = "failed";
+      }
+      saveSessionsToStorage();
+      renderMessagesList();
+      scrollToChatBottom();
+      showToast(err.message || "Failed to analyze spreadsheet", "error");
+    } finally {
+      chatState.isGenerating = false;
+      updateGenerationControls();
+      if (window.lucide) lucide.createIcons();
+    }
+  };
+
+  window.confirmAIChatIngestion = async function (importToken) {
+    const data = window.cachedAnalyzedSpreadsheets?.[importToken];
+    if (!data) {
+      showToast("Spreadsheet session expired. Please re-upload.", "warning");
+      return;
+    }
+
+    const actionContainer = document.getElementById(`ai-action-btns-${importToken}`);
+    if (actionContainer) {
+      actionContainer.innerHTML = `<span class="text-xs font-bold text-indigo-600 flex items-center gap-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Ingesting transactions into database...</span>`;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    const s = getActiveSession();
+    const selectedEntries = (data.entries || []).filter(e => e.selected_by_default);
+
+    try {
+      showToast("Committing financial transactions...", "info");
+      const res = await apiFetch("/projects/transactions/commit", {
+        method: "POST",
+        body: JSON.stringify({
+          import_token: importToken,
+          auto_create_clients: true,
+          filename: data.filename || "Spreadsheet",
+          selected_entries: selectedEntries
+        })
+      });
+
+      const m = res.metrics || {};
+      const formatNumber = n => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      if (actionContainer) {
+        actionContainer.innerHTML = `
+          <div class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center gap-1.5">
+            <i data-lucide="check-check" class="w-4 h-4 text-emerald-600"></i>
+            <span>Committed: ${m.payments_created || 0} payments, ${m.receivables_created || 0} invoices, ${m.clients_created || 0} new clients</span>
+          </div>
+        `;
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // Append confirmation message from AI
+      const assistantMsg = {
+        id: "msg_ai_" + Date.now(),
+        role: "assistant",
+        model: chatState.activeModel,
+        content: `### ✅ Transactions Successfully Committed to Database!\n\n` +
+                 `- **Payments Created:** ${m.payments_created || 0} inflow entries\n` +
+                 `- **Receivables / Invoices Created:** ${m.receivables_created || 0} entries\n` +
+                 `- **New Clients Onboarded:** ${m.clients_created || 0} clients\n` +
+                 `- **Total Realized Financial Volume:** ₹${formatNumber(m.total_financial_volume)}\n\n` +
+                 `All records are now reconciled with the platform's financial accounts.`,
+        thinking: "Executed atomic transaction commit across Clients, Projects, ProjectPayments, and ClientReceivables. Invalidated caches.",
+        toolCalls: [
+          {
+            id: "tool_" + Date.now(),
+            name: "commit_imported_transactions",
+            input: { import_token: importToken, count: selectedEntries.length },
+            output: m,
+            status: "completed"
+          }
+        ],
+        timestamp: new Date().toISOString(),
+        isStreaming: false,
+        tokens: { prompt: 20, completion: 60, total: 80 },
+        latencyMs: 400
+      };
+
+      if (s) {
+        s.messages.push(assistantMsg);
+        s.updatedAt = new Date().toISOString();
+        saveSessionsToStorage();
+        renderMessagesList();
+        scrollToChatBottom();
+      }
+
+      showToast(res.message || "Transactions committed successfully!", "success");
+
+      // Invalidate frontend cache if on project_payments view
+      if (typeof lazyLoadViewData === "function") {
+        await lazyLoadViewData("project_payments");
+      }
+
+    } catch (err) {
+      console.error("AI Ingestion Commit Error:", err);
+      showToast("Ingestion commit failed: " + (err.message || err), "error");
+      if (actionContainer) {
+        actionContainer.innerHTML = `
+          <button type="button" onclick="window.confirmAIChatIngestion('${importToken}')" class="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-xs flex items-center gap-1.5 cursor-pointer">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Retry Commit</span>
+          </button>
+        `;
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+  };
+
+  window.openTransactionImportWithData = function (importToken) {
+    const data = window.cachedAnalyzedSpreadsheets?.[importToken];
+    if (!data) {
+      showToast("Spreadsheet session not found. Please upload again.", "warning");
+      return;
+    }
+
+    if (typeof window.openTransactionImportModal === "function") {
+      window.openTransactionImportModal(data);
+    } else {
+      showToast("Financial Importer modal ready under Project Payments.", "info");
+    }
+  };
+
+  async function hydrateSessionMessagesFromServer(sessionId) {
+    try {
+      if (chatState.isGenerating && chatState.streamingSessionId === sessionId) {
+        return;
+      }
+      const token = localStorage.getItem("yana_os_token");
+      if (!token || !sessionId) return;
+      const apiUrl = (typeof CONFIG !== "undefined" && CONFIG.API_BASE_URL) ? CONFIG.API_BASE_URL : "http://127.0.0.1:8000";
+      const res = await fetch(`${apiUrl}/agent/sessions/${encodeURIComponent(sessionId)}`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+      const detail = await res.json();
+      if (!detail || !Array.isArray(detail.messages) || detail.messages.length === 0) return;
+
+      if (chatState.isGenerating && chatState.streamingSessionId === sessionId) {
+        return;
+      }
+      const target = chatState.sessions.find((s) => s.id === sessionId);
+      if (!target) return;
+
+      const hasServerStreaming = detail.messages.some((m) => m.status === "streaming");
+      const lastLocal = target.messages && target.messages.length ? target.messages[target.messages.length - 1] : null;
+      const lastServer = detail.messages[detail.messages.length - 1];
+      const serverAdvancedContent = Boolean(
+        lastLocal && lastServer && !lastLocal.content && lastServer.content
+      );
+      if (target.messages && target.messages.length >= detail.messages.length && !serverAdvancedContent && !hasServerStreaming) return;
+
+      target.messages = detail.messages.map((m) => ({
+        id: m.id,
+        role: m.role,
+        model: m.model_id || detail.active_model || "qwen3_4b",
+        content: m.content || "",
+        thinking: m.thinking_summary || "",
+        toolCalls: Array.isArray(m.toolCalls) ? m.toolCalls : [],
+        timestamp: m.created_at || detail.created_at,
+        isStreaming: m.status === "streaming",
+        tokens: {
+          prompt: m.prompt_tokens || 0,
+          completion: m.completion_tokens || 0,
+          total: m.total_tokens || 0,
+          source: m.token_source || "estimated"
+        },
+        latencyMs: m.latency_ms || 0,
+        ttftMs: (m.metadata && m.metadata.ttft_ms !== undefined && m.metadata.ttft_ms !== null) ? Number(m.metadata.ttft_ms) : null
+      }));
+      target.updatedAt = detail.updated_at || target.updatedAt;
+      saveSessionsToStorage();
+      if (chatState.activeSessionId === sessionId) {
+        renderChatInterface();
+      }
+      if (hasServerStreaming) {
+        setTimeout(() => {
+          hydrateSessionMessagesFromServer(sessionId);
+        }, 2500);
+      }
+    } catch (err) {
+      console.warn("Session hydration notice:", err);
+    }
+  }
+
+  async function syncSessionsFromServer() {
+    try {
+      const token = localStorage.getItem("yana_os_token");
+      if (!token) return;
+      const apiUrl = (typeof CONFIG !== "undefined" && CONFIG.API_BASE_URL) ? CONFIG.API_BASE_URL : "http://127.0.0.1:8000";
+      const res = await fetch(`${apiUrl}/agent/sessions`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const serverSessions = Array.isArray(data?.sessions) ? data.sessions : [];
+      if (!serverSessions.length) return;
+
+      let changed = false;
+      serverSessions.forEach((srv) => {
+        const exists = chatState.sessions.find((s) => s.id === srv.id);
+        if (!exists) {
+          chatState.sessions.push({
+            id: srv.id,
+            title: srv.title || "Operations Task",
+            model: srv.active_model || "qwen3_4b",
+            createdAt: srv.created_at || new Date().toISOString(),
+            updatedAt: srv.updated_at || new Date().toISOString(),
+            messages: []
+          });
+          changed = true;
+        }
+      });
+
+      if (changed) {
+        saveSessionsToStorage();
+        renderChatInterface();
+      }
+      if (chatState.activeSessionId) {
+        await hydrateSessionMessagesFromServer(chatState.activeSessionId);
+      }
+    } catch (err) {
+      console.warn("Server session sync notice:", err);
+    }
+  }
+
   // Global Exports for Admin App Shell
   window.getAdminAIChatTemplate = getAdminAIChatTemplate;
 
   window.initAdminAIChat = function () {
     loadCustomTemplatesFromStorage();
-    loadSessionsFromStorage();
+    if (!hasInitializedAIChat || chatState.sessions.length === 0) {
+      loadSessionsFromStorage();
+      hasInitializedAIChat = true;
+    }
     renderChatInterface();
+    if (!chatState.isGenerating) {
+      syncSessionsFromServer();
+    }
   };
 })();

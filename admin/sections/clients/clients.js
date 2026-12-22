@@ -44,8 +44,16 @@ function getClientListTemplate() {
                                 ${activeProjects} Active
                             </span>
                         </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                            <button class="text-brand-600 hover:text-brand-900 transition-colors p-1 hover:bg-brand-50 rounded"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+                        <td class="px-6 py-4 whitespace-nowrap text-right text-xs font-semibold">
+                            <button type="button" onclick="event.stopPropagation(); openClientEditModal('${client.id}')" title="Edit Client" class="text-slate-400 hover:text-brand-primary transition-colors p-1.5 hover:bg-slate-100 rounded-md">
+                                <i data-lucide="edit-2" class="w-4 h-4"></i>
+                            </button>
+                            <button type="button" onclick="event.stopPropagation(); confirmDeleteClient('${client.id}')" title="Delete Client" class="text-slate-400 hover:text-rose-600 transition-colors p-1.5 hover:bg-rose-50 rounded-md ml-1">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                            <button type="button" onclick="event.stopPropagation(); openClientDetails('${client.id}')" title="View Portfolio" class="text-slate-400 hover:text-brand-primary transition-colors p-1.5 hover:bg-brand-50 rounded-md ml-1">
+                                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                            </button>
                         </td>
                     </tr>
                     `;
@@ -73,7 +81,7 @@ function getClientListTemplate() {
                                     <th class="py-3 px-6 text-xs font-semibold text-slate-500 uppercase tracking-wider">Contact Info</th>
                                     <th class="py-3 px-6 text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Projects</th>
                                     <th class="py-3 px-6 text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Projects</th>
-                                    <th class="py-3 px-6 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">Details</th>
+                                    <th class="py-3 px-6 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 bg-white">
@@ -147,6 +155,9 @@ function getClientDetailsTemplate() {
                     <div class="flex items-center gap-3">
                         <button type="button" onclick="openClientEditModal('${client.id}')" aria-label="Edit client details" class="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-medium rounded-lg shadow-sm hover:bg-slate-50 transition-colors flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-brand-primary">
                             <i data-lucide="edit" class="w-4 h-4" aria-hidden="true"></i> Edit Client
+                        </button>
+                        <button type="button" onclick="confirmDeleteClient('${client.id}')" aria-label="Delete client" class="px-4 py-2 bg-white border border-rose-200 text-rose-600 font-medium rounded-lg shadow-sm hover:bg-rose-50 transition-colors flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-rose-500">
+                            <i data-lucide="trash-2" class="w-4 h-4 text-rose-600" aria-hidden="true"></i> Delete Client
                         </button>
                     </div>
                 </div>

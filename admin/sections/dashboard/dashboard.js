@@ -6,8 +6,9 @@ async function loadDashboardData() {
   try {
     state.projectSettlementPeriod = state.projectSettlementPeriod || "month";
     const settlementQuery = `?period=${state.projectSettlementPeriod}${state.projectSettlementTarget ? `&target_date=${state.projectSettlementTarget}` : ''}`;
+    const attMonthQuery = state.dashAttendanceMonth ? `?month=${state.dashAttendanceMonth}` : '';
 
-    const [summary, feed, analyticsSuite, projects, financials, workforce, managerSummary, metadataAnalytics, settlement] =
+    const [summary, feed, analyticsSuite, projects, financials, workforce, managerSummary, metadataAnalytics, settlement, attendanceInsights, operationalMetrics] =
       await Promise.all([
         apiFetch("/dashboard/v2/summary").catch(() => null),
         apiFetch("/dashboard/live-feed").catch(() => null),
@@ -18,6 +19,8 @@ async function loadDashboardData() {
         apiFetch("/dashboard/manager/summary").catch(() => null),
         apiFetch("/dashboard/metadata-analytics").catch(() => null),
         apiFetch("/dashboard/project-settlement" + settlementQuery).catch(() => null),
+        apiFetch("/dashboard/attendance-insights" + attMonthQuery).catch((err) => ({ __error: true, message: err?.message || "Failed to load attendance insights" })),
+        apiFetch("/dashboard/operational-metrics").catch((err) => ({ __error: true, message: err?.message || "Failed to load operational metrics" })),
       ]);
 
     state.dashboardData = {
@@ -30,6 +33,8 @@ async function loadDashboardData() {
       managerSummary: managerSummary || null,
       metadataAnalytics: metadataAnalytics || { sprints: [], modules: [], features: [] },
       settlement: settlement || null,
+      attendanceInsights: attendanceInsights || null,
+      operationalMetrics: operationalMetrics || null,
     };
 
     // Pre-fetch daily report cache if currently viewing report or if not cached yet
@@ -154,6 +159,44 @@ function handleSettlementTypeFilter(val) {
   if (typeof renderAdminApp === 'function') renderAdminApp();
 }
 window.handleSettlementTypeFilter = handleSettlementTypeFilter;
+
+async function switchDashboardAttendanceMonth(monthStr) {
+  state.dashAttendanceMonth = monthStr || null;
+  try {
+    const q = monthStr ? `?month=${encodeURIComponent(monthStr)}` : '';
+    const data = await apiFetch("/dashboard/attendance-insights" + q);
+    if (!state.dashboardData) state.dashboardData = {};
+    state.dashboardData.attendanceInsights = data;
+    if (typeof renderAdminApp === 'function') renderAdminApp();
+  } catch (err) {
+    console.error("Failed to switch attendance insights month:", err);
+    if (typeof showToast === 'function') showToast("Failed to load monthly attendance insights.", "error");
+  }
+}
+window.switchDashboardAttendanceMonth = switchDashboardAttendanceMonth;
+
+function switchDashboardInsightsTab(tabName) {
+  state.dashInsightsTab = tabName;
+  if (typeof renderAdminApp === 'function') renderAdminApp();
+}
+window.switchDashboardInsightsTab = switchDashboardInsightsTab;
+
+function handleDashAttSearch(val) {
+  state.dashAttSearch = val;
+  const el = document.getElementById("dashAttSearchInput");
+  if (el) {
+    const cur = el.selectionStart;
+    if (typeof renderAdminApp === 'function') renderAdminApp();
+    const updated = document.getElementById("dashAttSearchInput");
+    if (updated) {
+      updated.focus();
+      updated.setSelectionRange(cur, cur);
+    }
+  } else if (typeof renderAdminApp === 'function') {
+    renderAdminApp();
+  }
+}
+window.handleDashAttSearch = handleDashAttSearch;
 
 async function fetchAndRenderDailyReport() {
   const dynamicArea = document.getElementById("daily-report-dynamic-area");
@@ -540,9 +583,23 @@ function getAdminDashboardTemplate() {
     const matchesSearch = !settlementSearchQuery || 
       (p.name || '').toLowerCase().includes(settlementSearchQuery) || 
       (p.client || '').toLowerCase().includes(settlementSearchQuery);
-    const matchesType = settlementTypeFilter === 'ALL' || 
-      (settlementTypeFilter === 'Content' && p.project_type === 'Content') ||
-      (settlementTypeFilter === 'Engineering' && p.project_type !== 'Content');
+    const pTypeLower = (p.project_type || '').toLowerCase();
+    const hasContentFlag = Boolean(
+      p.has_content ||
+      p.content_deliverables?.is_content ||
+      pTypeLower === 'content' ||
+      pTypeLower === 'social media' ||
+      pTypeLower === 'both'
+    );
+    const hasEngFlag = Boolean(
+      p.has_engineering ||
+      pTypeLower === 'engineering' ||
+      pTypeLower === 'both' ||
+      !hasContentFlag
+    );
+    const matchesType = settlementTypeFilter === 'ALL' ||
+      (settlementTypeFilter === 'Content' && hasContentFlag) ||
+      (settlementTypeFilter === 'Engineering' && hasEngFlag);
     return matchesSearch && matchesType;
   });
 
@@ -556,6 +613,9 @@ function getAdminDashboardTemplate() {
             <span class="px-1.5 py-0.2 rounded text-[8px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase">Cash-Flow Ledger</span>
             <button type="button" onclick="routeApp('attendance', 'audit')" class="px-2 py-0.5 text-[9px] font-black bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg flex items-center gap-1 cursor-pointer transition-colors shadow-2xs" title="Open Staff Work & Attendance Audit Matrix">
               <i data-lucide="shield-alert" class="w-3 h-3 text-rose-600"></i> Staff Work Audit
+            </button>
+            <button type="button" onclick="routeApp('project_payments').then(() => { setTimeout(() => { if (typeof openTransactionImportModal === 'function') openTransactionImportModal(); }, 100); });" class="px-2 py-0.5 text-[9px] font-black bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg flex items-center gap-1 cursor-pointer transition-colors shadow-2xs" title="Upload Excel/CSV Transactions">
+              <i data-lucide="file-spreadsheet" class="w-3 h-3 text-emerald-600"></i> Import Excel
             </button>
           </div>
           <h4 class="text-base font-black text-slate-800 flex items-center gap-2">
@@ -634,7 +694,36 @@ function getAdminDashboardTemplate() {
       <div class="space-y-2.5 max-h-[520px] overflow-y-auto pr-1 custom-scrollbar flex-1">
         ${filteredSettlementProjects.map(p => {
           const cd = p.content_deliverables || {};
-          const isContent = cd.is_content || cd.reels > 0 || cd.posters > 0 || cd.long_videos > 0 || (p.project_type || '').toLowerCase() === 'content';
+          const pTypeLower = (p.project_type || '').toLowerCase();
+          const isBoth = pTypeLower === 'both' || (Boolean(p.has_content) && Boolean(p.has_engineering) && (p.dev_hours > 0 && p.content_hours > 0));
+          const isContent = Boolean(
+            cd.is_content ||
+            p.has_content ||
+            cd.reels > 0 ||
+            cd.posters > 0 ||
+            cd.long_videos > 0 ||
+            (Array.isArray(cd.custom_breakdown) && cd.custom_breakdown.length > 0) ||
+            pTypeLower === 'content' ||
+            pTypeLower === 'social media' ||
+            isBoth
+          );
+          const customBreakdown = Array.isArray(cd.custom_breakdown) ? cd.custom_breakdown : [];
+          const escHtml = (str) => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+          const deliverablesHtml = customBreakdown.length > 0
+            ? customBreakdown.map(item => {
+                const count = Number(item.count || 0);
+                const mTarget = Number(item.monthly_target || 0);
+                const label = mTarget > 0 ? `${count}/${mTarget}` : `${count}`;
+                const badgeCls = count > 0
+                  ? 'bg-purple-50 text-purple-700 border-purple-200'
+                  : 'bg-slate-50 text-slate-400 border-slate-200';
+                return `<span class="px-1.5 py-0.5 ${badgeCls} rounded border" title="${escHtml(item.name)}: ${count}${mTarget > 0 ? ` / Monthly Target ${mTarget}` : ''}">✨ ${label} ${escHtml(item.name)}</span>`;
+              }).join('')
+            : `
+              <span class="px-1.5 py-0.5 bg-purple-50 text-purple-700 rounded border border-purple-100">🎬 ${cd.reels || 0} Reels</span>
+              <span class="px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded border border-blue-100">🖼️ ${cd.posters || 0} Posters</span>
+              ${cd.long_videos > 0 ? `<span class="px-1.5 py-0.5 bg-amber-50 text-amber-700 rounded border border-amber-100">📹 ${cd.long_videos} Videos</span>` : ''}
+            `;
           const sched = p.scheduled_receivable || {};
           const hasActivity = p.hours_logged > 0 || p.employee_cost > 0 || p.payments_received > 0;
 
@@ -645,7 +734,11 @@ function getAdminDashboardTemplate() {
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2 flex-wrap mb-0.5">
                     <h5 class="font-black text-slate-900 text-xs truncate">${p.name}</h5>
-                    ${isContent ? `
+                    ${isBoth ? `
+                      <span class="px-1.5 py-0.2 rounded text-[8px] font-black uppercase bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center gap-1">
+                        <i data-lucide="layers" class="w-2.5 h-2.5"></i> Both (Dev + Content)
+                      </span>
+                    ` : isContent ? `
                       <span class="px-1.5 py-0.2 rounded text-[8px] font-black uppercase bg-purple-50 text-purple-700 border border-purple-200 flex items-center gap-1">
                         <i data-lucide="clapperboard" class="w-2.5 h-2.5"></i> Content
                       </span>
@@ -674,12 +767,13 @@ function getAdminDashboardTemplate() {
                   <div class="mt-1">
                     <span class="font-black text-slate-800 text-xs">${p.hours_logged}h</span>
                     <span class="text-slate-400 font-bold">(${p.task_count} entries)</span>
+                    ${isBoth && (p.dev_hours > 0 || p.content_hours > 0) ? `
+                      <div class="text-[8px] text-slate-500 font-semibold mt-0.5">Dev: ${p.dev_hours || 0}h &bull; Content: ${p.content_hours || 0}h</div>
+                    ` : ''}
                   </div>
                   ${isContent ? `
                     <div class="flex flex-wrap gap-1 mt-1.5 text-[8px] font-black">
-                      <span class="px-1.5 py-0.5 bg-purple-50 text-purple-700 rounded border border-purple-100">🎬 ${cd.reels || 0} Reels</span>
-                      <span class="px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded border border-blue-100">🖼️ ${cd.posters || 0} Posters</span>
-                      ${cd.long_videos > 0 ? `<span class="px-1.5 py-0.5 bg-amber-50 text-amber-700 rounded border border-amber-100">📹 ${cd.long_videos} Videos</span>` : ''}
+                      ${deliverablesHtml}
                     </div>
                   ` : ''}
                 </div>
@@ -826,6 +920,11 @@ function getAdminDashboardTemplate() {
     </div>
   `;
 
+  const monthlyOpsVisibilityHtml = renderDashboardMonthAttendanceAndLoginHtml(
+    state.dashboardData?.attendanceInsights,
+    state.dashboardData?.operationalMetrics
+  );
+
   return `
     <style>
       .custom-scrollbar::-webkit-scrollbar { width: 4px; }
@@ -855,6 +954,7 @@ function getAdminDashboardTemplate() {
     <div id="main-dashboard-content" class="transition-all duration-500 ${state.isDailyReportVisible ? 'opacity-0 h-0 overflow-hidden' : 'opacity-100'}">
       ${kpiHtml}
       ${mainExecutionSectionHtml}
+      ${monthlyOpsVisibilityHtml}
     </div>
 
     <div id="daily-report-content" class="transition-all duration-500 ${state.isDailyReportVisible ? 'opacity-100' : 'opacity-0 h-0 overflow-hidden'}">
@@ -868,3 +968,356 @@ function getAdminDashboardTemplate() {
 // Expose handlers globally
 window.fetchAndRenderDailyReport = fetchAndRenderDailyReport;
 window.toggleDailyReport = toggleDailyReport;
+
+function renderDashboardMonthAttendanceAndLoginHtml(attData, opMetrics) {
+  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const activeSubTab = state.dashInsightsTab || 'staff_mtd';
+  const searchQ = (state.dashAttSearch || '').toLowerCase().trim();
+
+  const attReady = attData && !attData.__error;
+  const k = (attReady && attData.kpis) || {};
+  const logins = (attReady && attData.logins) || {};
+  const empRows = ((attReady && attData.employee_breakdown) || []).filter(e => {
+    if (!searchQ) return true;
+    return (e.name || '').toLowerCase().includes(searchQ)
+      || (e.department || '').toLowerCase().includes(searchQ)
+      || (e.designation || '').toLowerCase().includes(searchQ);
+  });
+
+  const workModes = k.work_mode_breakdown || {};
+  const officeCnt = workModes.Office || 0;
+  const wfhCnt = (workModes['Work From Home'] || 0) + (workModes.WFH || 0);
+  const oooCnt = workModes['Out of Office'] || 0;
+
+  const recentLogins = logins.recent_logins || [];
+  const zeroLoginList = logins.zero_login_employees || [];
+  const roleEntries = Object.entries(logins.by_role || {});
+  const deviceEntries = Object.entries(logins.by_device || {});
+
+  const opReady = opMetrics && !opMetrics.__error;
+  const httpOp = (opReady && opMetrics.http) || {};
+  const agentOp = (opReady && opMetrics.agent) || {};
+  const aiInfra = (opReady && opMetrics.ai_infrastructure) || {};
+  const ttftOp = agentOp.ttft || {};
+  const agentLatOp = agentOp.latency || {};
+  const byModelEntries = Object.entries(agentOp.by_model || {});
+  const byToolEntries = Object.entries(agentOp.by_tool || {});
+
+  return `
+    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs mb-5">
+      <!-- Header & Month Controls -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
+        <div>
+          <div class="flex items-center gap-2 mb-0.5 flex-wrap">
+            <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Workforce Discipline &amp; Access Telemetry</span>
+            <span class="px-1.5 py-0.2 rounded text-[8px] font-black bg-sky-50 text-sky-700 border border-sky-200 uppercase">MTD Elapsed Only (Sundays &amp; Holidays Excluded)</span>
+          </div>
+          <h4 class="text-base font-black text-slate-900 flex items-center gap-2">
+            <i data-lucide="calendar-check-2" class="w-4 h-4 text-indigo-600"></i>
+            Current Month Attendance, Check-Ins &amp; Platform Login Command
+            <span class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+              ${attReady ? `${attData.working_days_elapsed} Working Days Elapsed` : (attData?.__error ? 'Endpoint Unavailable' : 'Loading...')}
+            </span>
+          </h4>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          ${attReady ? `
+          <div class="flex items-center gap-1 bg-slate-50 p-1 rounded-xl border border-slate-200/80">
+            <button type="button" onclick="switchDashboardAttendanceMonth('${esc(attData.prev_month)}')" class="p-1 text-slate-500 hover:text-slate-900 bg-white rounded-lg border border-slate-200 cursor-pointer" title="Previous Month">
+              <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+            </button>
+            <span class="px-2.5 py-0.5 text-xs font-black text-slate-800">${esc(attData.month_label)}</span>
+            <button type="button" onclick="switchDashboardAttendanceMonth('${esc(attData.next_month)}')" class="p-1 text-slate-500 hover:text-slate-900 bg-white rounded-lg border border-slate-200 cursor-pointer" title="Next Month">
+              <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+            </button>
+            <button type="button" onclick="switchDashboardAttendanceMonth(null)" class="px-2 py-0.5 text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer">Current</button>
+          </div>
+          ` : ''}
+          <button type="button" onclick="routeApp('attendance', 'audit')" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer">
+            <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-rose-400"></i> Full Staff Work Audit
+          </button>
+        </div>
+      </div>
+
+      ${!attReady ? `
+        <div class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-2">
+          <div class="text-xs font-black text-slate-700 uppercase tracking-wider">
+            ${attData?.__error ? `Unable to load Attendance Insights (${esc(attData.message)})` : 'Loading attendance insights...'}
+          </div>
+          ${attData?.__error ? `
+            <p class="text-[11px] text-slate-500 max-w-xl mx-auto">
+              Target API: <span class="font-mono text-slate-700">${esc(typeof CONFIG !== 'undefined' ? CONFIG.API_BASE_URL : '')}/dashboard/attendance-insights</span>.
+              ${String(attData.message || '').toLowerCase().includes('not found') ? 'If running locally, restart your FastAPI server (<span class="font-mono">uvicorn main:app --reload</span>) so the new endpoint is registered.' : ''}
+            </p>
+          ` : ''}
+          <div>
+            <button type="button" onclick="switchDashboardAttendanceMonth(state.dashAttendanceMonth || null)" class="mt-1 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg cursor-pointer">
+              Retry Load
+            </button>
+          </div>
+        </div>
+      ` : `
+      <!-- 5-Card MTD Summary Strip -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+        <div class="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200/80">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[9px] font-black uppercase text-emerald-700 tracking-wider">MTD Attendance Rate</span>
+            <i data-lucide="user-check" class="w-3.5 h-3.5 text-emerald-600"></i>
+          </div>
+          <div class="text-xl font-black text-slate-900 tabular-nums">${k.attendance_rate_pct || 0}%</div>
+          <p class="text-[10px] text-slate-600 font-semibold mt-1">${k.total_present_days || 0} / ${k.expected_person_days || 0} person-shifts • ${k.total_biometric_hours || 0}h bio vs ${k.total_task_hours || 0}h tasks</p>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200/80">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[9px] font-black uppercase text-indigo-700 tracking-wider">Check-In &amp; Work Mode</span>
+            <i data-lucide="clock" class="w-3.5 h-3.5 text-indigo-600"></i>
+          </div>
+          <div class="text-xl font-black text-slate-900 tabular-nums">${k.late_check_ins || 0} <span class="text-xs font-bold text-amber-600">Late</span> &bull; ${k.half_days || 0} <span class="text-xs font-bold text-slate-500">Half</span></div>
+          <p class="text-[10px] text-slate-600 font-semibold mt-1">Office: ${officeCnt} • WFH: ${wfhCnt}${oooCnt > 0 ? ` • Field: ${oooCnt}` : ''}</p>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-rose-50/50 border border-rose-200/80">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[9px] font-black uppercase text-rose-700 tracking-wider">Elapsed Absences &amp; Leave</span>
+            <i data-lucide="calendar-x" class="w-3.5 h-3.5 text-rose-600"></i>
+          </div>
+          <div class="text-xl font-black text-rose-700 tabular-nums">${k.true_absent_days || 0} <span class="text-xs font-bold text-slate-500">Absent</span> &bull; ${k.approved_leave_days || 0} <span class="text-xs font-bold text-purple-600">Leave</span></div>
+          <p class="text-[10px] text-slate-600 font-semibold mt-1">${k.missing_checkout_days || 0} shifts missing checkout • ${attData.sundays_excluded || 0} Sun / ${attData.holidays_excluded || 0} Hol excluded</p>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200/80">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[9px] font-black uppercase text-amber-800 tracking-wider">Zero-Task Check-Ins (Ghost)</span>
+            <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-600"></i>
+          </div>
+          <div class="text-xl font-black ${(k.ghost_days_count || 0) > 0 ? 'text-rose-700' : 'text-emerald-700'} tabular-nums">${k.ghost_days_count || 0} Flagged Shifts</div>
+          <p class="text-[10px] text-slate-600 font-semibold mt-1">Checked in without task ledger entries (MTD)</p>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-900 text-white border border-slate-800">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[9px] font-black uppercase text-sky-300 tracking-wider">Platform Logins (MTD)</span>
+            <i data-lucide="log-in" class="w-3.5 h-3.5 text-sky-400"></i>
+          </div>
+          <div class="text-xl font-black text-white tabular-nums">${logins.total_logins_mtd || 0} <span class="text-xs font-semibold text-emerald-400">(${logins.today_logins_count || 0} today)</span></div>
+          <p class="text-[10px] text-slate-300 font-semibold mt-1">${logins.unique_users_logged_in || 0} active users • ${logins.employees_never_logged_in_mtd || 0} staff w/ 0 logins</p>
+        </div>
+      </div>
+
+      <!-- Sub-Tab Switcher & Search -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/80 w-fit">
+          <button type="button" onclick="switchDashboardInsightsTab('staff_mtd')" class="px-3 py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${activeSubTab === 'staff_mtd' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">
+            Staff Attendance &amp; Discipline (${attData.total_staff || 0})
+          </button>
+          <button type="button" onclick="switchDashboardInsightsTab('logins')" class="px-3 py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${activeSubTab === 'logins' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">
+            Platform Login Activity (${logins.total_logins_mtd || 0})
+          </button>
+          <button type="button" onclick="switchDashboardInsightsTab('ops_telemetry')" class="px-3 py-1.5 text-[11px] font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1 ${activeSubTab === 'ops_telemetry' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">
+            <i data-lucide="activity" class="w-3 h-3"></i> Latency P50/P95/P99 &amp; TTFT
+          </button>
+        </div>
+
+        ${activeSubTab === 'staff_mtd' ? `
+        <div class="relative w-full sm:w-64">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+          <input type="text" id="dashAttSearchInput" placeholder="Filter staff by name or dept..." value="${esc(state.dashAttSearch || '')}" oninput="handleDashAttSearch(this.value)" class="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500">
+        </div>
+        ` : ''}
+      </div>
+
+      <!-- Tab 1: Staff Attendance & Discipline -->
+      ${activeSubTab === 'staff_mtd' ? `
+        <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-[380px] custom-scrollbar">
+          <table class="w-full text-left text-xs whitespace-nowrap">
+            <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase text-slate-500 tracking-wider sticky top-0 z-10">
+              <tr>
+                <th class="py-2.5 px-3">Employee</th>
+                <th class="py-2.5 px-3">Rate</th>
+                <th class="py-2.5 px-3">Present / Late / Half</th>
+                <th class="py-2.5 px-3">Absent / Leave</th>
+                <th class="py-2.5 px-3">Ghost Days</th>
+                <th class="py-2.5 px-3">Avg Check-In</th>
+                <th class="py-2.5 px-3">Bio vs Tasks</th>
+                <th class="py-2.5 px-3">Platform Logins (Last Seen)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${empRows.map(e => `
+                <tr class="hover:bg-slate-50/80 ${e.ghost_days > 0 ? 'bg-rose-50/25' : ''}">
+                  <td class="py-2 px-3">
+                    <div class="font-bold text-slate-900">${esc(e.name)}</div>
+                    <div class="text-[10px] text-slate-400">${esc(e.designation)} &bull; ${esc(e.department)}</div>
+                  </td>
+                  <td class="py-2 px-3">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${e.attendance_rate_pct >= 85 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : e.attendance_rate_pct >= 65 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}">${e.attendance_rate_pct}%</span>
+                  </td>
+                  <td class="py-2 px-3 font-semibold text-slate-700">
+                    <span class="text-emerald-700">${e.present_days}P</span>
+                    ${e.late_days > 0 ? `<span class="text-amber-600 ml-1">${e.late_days}L</span>` : ''}
+                    ${e.half_days > 0 ? `<span class="text-indigo-600 ml-1">${e.half_days}HD</span>` : ''}
+                  </td>
+                  <td class="py-2 px-3 font-semibold">
+                    <span class="${e.absent_days > 0 ? 'text-rose-600 font-bold' : 'text-slate-400'}">${e.absent_days}A</span>
+                    <span class="text-purple-600 ml-1">${e.leave_days}Lv</span>
+                  </td>
+                  <td class="py-2 px-3">
+                    ${e.ghost_days > 0
+                      ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-200">🚨 ${e.ghost_days}</span>`
+                      : `<span class="text-[10px] font-bold text-emerald-600">0</span>`}
+                  </td>
+                  <td class="py-2 px-3 font-mono text-slate-700">${esc(e.avg_check_in)}</td>
+                  <td class="py-2 px-3 font-mono text-[11px] text-slate-700">${e.biometric_hours}h / <strong class="text-indigo-600">${e.task_hours}h</strong></td>
+                  <td class="py-2 px-3">
+                    <span class="font-bold text-slate-800">${e.platform_logins}x</span>
+                    <span class="text-[10px] text-slate-400 ml-1">${esc(e.last_login_label)} (${esc(e.last_login_device)})</span>
+                  </td>
+                </tr>
+              `).join('') || '<tr><td colspan="8" class="py-6 text-center text-slate-400">No matching staff records.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      ` : activeSubTab === 'logins' ? `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-4 space-y-3">
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+              <p class="text-[10px] font-black uppercase text-slate-500 tracking-wider mb-2">Logins by Role (MTD)</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${roleEntries.map(([r, c]) => `<span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700">${esc(r)}: <span class="text-indigo-600">${c}</span></span>`).join('') || '<span class="text-xs text-slate-400">No logins recorded yet.</span>'}
+              </div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+              <p class="text-[10px] font-black uppercase text-slate-500 tracking-wider mb-2">Devices &amp; Platforms</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${deviceEntries.map(([d, c]) => `<span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700">${esc(d)}: <span class="text-emerald-600">${c}</span></span>`).join('') || '<span class="text-xs text-slate-400">No device telemetry.</span>'}
+              </div>
+            </div>
+            ${zeroLoginList.length > 0 ? `
+            <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200">
+              <p class="text-[10px] font-black uppercase text-amber-800 tracking-wider mb-1.5">Zero Platform Logins This Month (${zeroLoginList.length})</p>
+              <div class="flex flex-wrap gap-1">
+                ${zeroLoginList.slice(0, 12).map(z => `<span class="px-2 py-0.5 rounded bg-white border border-amber-200 text-[10px] font-bold text-amber-900">${esc(z.name)}</span>`).join('')}
+              </div>
+            </div>
+            ` : ''}
+          </div>
+          <div class="lg:col-span-8 overflow-x-auto border border-slate-200 rounded-xl max-h-[340px] custom-scrollbar">
+            <table class="w-full text-left text-xs whitespace-nowrap">
+              <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase text-slate-500 sticky top-0">
+                <tr>
+                  <th class="py-2 px-3">User</th>
+                  <th class="py-2 px-3">Role</th>
+                  <th class="py-2 px-3">Device / Browser</th>
+                  <th class="py-2 px-3">IP Address</th>
+                  <th class="py-2 px-3 text-right">Time</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${recentLogins.map(l => `
+                  <tr class="hover:bg-slate-50/80">
+                    <td class="py-2 px-3 font-bold text-slate-800">${esc(l.name)} <span class="text-[10px] text-slate-400 font-normal">@${esc(l.username)}</span></td>
+                    <td class="py-2 px-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${String(l.role).toLowerCase() === 'admin' ? 'bg-slate-900 text-white' : 'bg-indigo-50 text-indigo-700'}">${esc(l.role)}</span></td>
+                    <td class="py-2 px-3 text-slate-600">${esc(l.device)} &bull; ${esc(l.browser)}</td>
+                    <td class="py-2 px-3 font-mono text-[11px] text-slate-500">${esc(l.ip_address)}</td>
+                    <td class="py-2 px-3 text-right font-mono text-[11px] text-slate-600">${esc(l.time_label)}</td>
+                  </tr>
+                `).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">No login events logged this month.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ` : `
+        <!-- Tab 3: Operational Metrics (P50 / P95 / P99 / TTFT) -->
+        <div class="space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="text-[10px] font-black uppercase text-slate-500 tracking-wider mb-1">HTTP API Latency (24h &bull; ${httpOp.count || 0} reqs)</p>
+              <div class="flex items-baseline gap-3 font-mono">
+                <span class="text-sm font-black text-slate-800">P50: ${httpOp.p50_ms || 0}ms</span>
+                <span class="text-sm font-black text-amber-600">P95: ${httpOp.p95_ms || 0}ms</span>
+                <span class="text-sm font-black text-rose-600">P99: ${httpOp.p99_ms || 0}ms</span>
+              </div>
+              <p class="text-[10px] text-slate-500 mt-1">5xx Errors: ${httpOp.error_count_5xx || 0} (${httpOp.error_rate_pct || 0}%)</p>
+            </div>
+            <div class="p-4 rounded-xl bg-indigo-50/60 border border-indigo-200">
+              <p class="text-[10px] font-black uppercase text-indigo-700 tracking-wider mb-1">AI Agent Streaming TTFT (${ttftOp.count || 0} runs)</p>
+              <div class="flex items-baseline gap-3 font-mono">
+                <span class="text-sm font-black text-slate-900">P50: ${ttftOp.p50_ms || 0}ms</span>
+                <span class="text-sm font-black text-indigo-700">P95: ${ttftOp.p95_ms || 0}ms</span>
+                <span class="text-sm font-black text-rose-600">P99: ${ttftOp.p99_ms || 0}ms</span>
+              </div>
+              <p class="text-[10px] text-slate-600 mt-1">E2E P50: ${agentLatOp.p50_ms || 0}ms • P95: ${agentLatOp.p95_ms || 0}ms • P99: ${agentLatOp.p99_ms || 0}ms</p>
+            </div>
+            <div class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200">
+              <p class="text-[10px] font-black uppercase text-emerald-700 tracking-wider mb-1">RAG &amp; Reranker Pipeline Status</p>
+              <div class="text-xs font-bold text-slate-800">Vector Store: <span class="font-mono text-emerald-700">${esc(aiInfra.vector_store || 'n/a')}</span></div>
+              <div class="text-xs font-bold text-slate-800 mt-0.5">Embeddings: <span class="font-mono text-slate-700">${esc(aiInfra.embedding_provider || 'n/a')} (${esc(aiInfra.embedding_model || '')})</span></div>
+              <div class="text-[11px] font-semibold text-slate-600 mt-0.5">Reranker: ${esc(aiInfra.reranker_provider || 'skipped')}</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-[240px]">
+              <table class="w-full text-left text-xs whitespace-nowrap">
+                <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase text-slate-500">
+                  <tr>
+                    <th class="py-2 px-3">Top Route</th>
+                    <th class="py-2 px-3">Count</th>
+                    <th class="py-2 px-3">P50</th>
+                    <th class="py-2 px-3">P95</th>
+                    <th class="py-2 px-3">P99</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 font-mono text-[11px]">
+                  ${(httpOp.top_routes || []).map(r => `
+                    <tr>
+                      <td class="py-1.5 px-3 font-bold text-slate-800 truncate max-w-[220px]" title="${esc(r.route)}">${esc(r.route)}</td>
+                      <td class="py-1.5 px-3">${r.count}</td>
+                      <td class="py-1.5 px-3">${r.p50_ms}ms</td>
+                      <td class="py-1.5 px-3 text-amber-600">${r.p95_ms}ms</td>
+                      <td class="py-1.5 px-3 text-rose-600">${r.p99_ms}ms</td>
+                    </tr>
+                  `).join('') || '<tr><td colspan="5" class="py-4 text-center text-slate-400">No HTTP route timings recorded yet.</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-[240px]">
+              <table class="w-full text-left text-xs whitespace-nowrap">
+                <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase text-slate-500">
+                  <tr>
+                    <th class="py-2 px-3">AI Model / Tool</th>
+                    <th class="py-2 px-3">Calls</th>
+                    <th class="py-2 px-3">TTFT P50/P95</th>
+                    <th class="py-2 px-3">Latency P95/P99</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 font-mono text-[11px]">
+                  ${byModelEntries.map(([mId, ms]) => `
+                    <tr class="bg-indigo-50/20">
+                      <td class="py-1.5 px-3 font-bold text-indigo-800">🤖 ${esc(mId)}</td>
+                      <td class="py-1.5 px-3">${ms.count}</td>
+                      <td class="py-1.5 px-3">${ms.ttft?.p50_ms || 0} / ${ms.ttft?.p95_ms || 0}ms</td>
+                      <td class="py-1.5 px-3">${ms.latency?.p95_ms || 0} / ${ms.latency?.p99_ms || 0}ms</td>
+                    </tr>
+                  `).join('')}
+                  ${byToolEntries.map(([tName, ts]) => `
+                    <tr>
+                      <td class="py-1.5 px-3 font-semibold text-slate-700">🔧 ${esc(tName)}</td>
+                      <td class="py-1.5 px-3">${ts.total_calls || 0}</td>
+                      <td class="py-1.5 px-3 text-slate-400">--</td>
+                      <td class="py-1.5 px-3">${ts.p95_ms || 0} / ${ts.p99_ms || 0}ms</td>
+                    </tr>
+                  `).join('')}
+                  ${(byModelEntries.length === 0 && byToolEntries.length === 0) ? '<tr><td colspan="4" class="py-4 text-center text-slate-400">No AI execution runs recorded yet.</td></tr>' : ''}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `}
+      `}
+    </div>
+  `;
+}
