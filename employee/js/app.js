@@ -2,10 +2,35 @@
          * YANA OS - EMPLOYEE PORTAL ENGINE
          */
 
+        // --- Dynamic Configuration Resolver ---
+        const getEnvironmentConfig = () => {
+            const origin = window.location.origin || "";
+            const hostname = window.location.hostname || "";
+            const isVercel = hostname === "yana-frontend.vercel.app" || hostname.endsWith("vercel.app");
+            const isLocal = hostname === "127.0.0.1" || hostname === "localhost";
+
+            let apiUrl = "https://yana-tech-project-backend-d0sj.onrender.com";
+            if (origin.includes(":8000")) {
+                apiUrl = origin;
+            } else if (isLocal) {
+                apiUrl = `http://${hostname}:8000`;
+            }
+
+            const loginUrl = isVercel ? "/" : "../login.html";
+
+            return {
+                API_BASE_URL: apiUrl,
+                TOKEN_KEY: "yana_os_token",
+                LOGIN_URL: loginUrl,
+                isVercel: isVercel
+            };
+        };
+
+        const ENV = getEnvironmentConfig();
         const CONFIG = {
-            API_BASE_URL: 'http://localhost:8000',
-            TOKEN_KEY: 'yana_os_token',
-            LOGIN_URL: '../login.html'
+            API_BASE_URL: ENV.API_BASE_URL,
+            TOKEN_KEY: ENV.TOKEN_KEY,
+            LOGIN_URL: ENV.LOGIN_URL
         };
 
         const state = {
