@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Yana OS | Secure Login</title>
+    <title>Yana OS | Secure Enterprise Login</title>
     
     <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,8 +22,11 @@
                     fontFamily: { sans: ['Inter', 'sans-serif'] },
                     colors: {
                         brand: {
-                            dark: '#0f172a',    primary: '#4f46e5',
-                            accent: '#10b981',  alert: '#f43f5e',
+                            dark: '#0b0f19',
+                            darker: '#070a12',
+                            primary: '#4f46e5',
+                            accent: '#10b981',
+                            alert: '#f43f5e',
                             surface: '#f8fafc'
                         }
                     }
@@ -33,173 +36,297 @@
     </script>
 
     <style>
-        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; overflow-x: hidden; }
-        .input-field { transition: all 0.3s ease; }
-        .input-field:focus { box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.2); border-color: #4f46e5; }
-        
-        @keyframes slideInRight { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-        @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
-        .toast-enter { animation: slideInRight 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-        .toast-exit { animation: fadeOut 0.4s ease forwards; }
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #0b0f19; 
+            overflow: hidden; 
+        }
 
-        /* Custom stacked notification CSS overrides */
+        /* Input styling with dynamic icon interaction */
+        .input-group {
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .input-group:focus-within {
+            border-color: #4f46e5;
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14), 0 2px 4px rgba(0, 0, 0, 0.03);
+            background-color: #ffffff;
+        }
+        .input-group:focus-within .input-icon {
+            color: #4f46e5;
+        }
+
+        /* Gentle Error Shake */
+        @keyframes subtleShake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-5px); }
+            40% { transform: translateX(5px); }
+            60% { transform: translateX(-4px); }
+            80% { transform: translateX(3px); }
+        }
+        .shake-animation {
+            animation: subtleShake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+        }
+
+        /* Modern Toast System */
         #toast-container {
-            display: block !important;
-            pointer-events: auto;
-        }
-        .toast-item {
-            position: absolute;
-            right: 0;
-            top: 0;
-            width: 100%;
-            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-        }
-        #toast-container:not(:hover) .toast-item {
+            display: flex !important;
+            flex-direction: column;
+            gap: 0.5rem;
             pointer-events: none;
         }
-        #toast-container:not(:hover) .toast-item:last-child {
+        .toast-item {
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.08);
+        }
+        @keyframes toastEnter {
+            from { transform: translateX(110%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes toastExit {
+            from { transform: translateX(0); opacity: 1; }
+            to { transform: translateX(110%); opacity: 0; }
+        }
+        .toast-enter { animation: toastEnter 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .toast-exit { animation: toastExit 0.3s ease-in forwards; }
+
+        /* Button Glass Sheen */
+        .btn-sheen {
             position: relative;
-            transform: translate3d(0, 0, 0) scale(1);
-            z-index: 100;
-            opacity: 1;
-            pointer-events: auto;
+            overflow: hidden;
         }
-        #toast-container:not(:hover) .toast-item:nth-last-child(2) {
-            transform: translate3d(0, 10px, 0) scale(0.96);
-            z-index: 90;
-            opacity: 0.9;
+        .btn-sheen::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+            transition: left 0.6s ease;
         }
-        #toast-container:not(:hover) .toast-item:nth-last-child(3) {
-            transform: translate3d(0, 20px, 0) scale(0.92);
-            z-index: 80;
-            opacity: 0.8;
+        .btn-sheen:hover::after {
+            left: 100%;
         }
-        #toast-container:not(:hover) .toast-item:nth-last-child(n+4) {
-            transform: translate3d(0, 30px, 0) scale(0.88);
-            z-index: 70;
-            opacity: 0;
-            visibility: hidden;
-        }
-        #toast-container:hover .toast-item {
-            position: relative;
-            transform: translate3d(0, 0, 0) scale(1) !important;
-            opacity: 1 !important;
-            visibility: visible !important;
-            margin-bottom: 0.75rem;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-        }
-        #toast-container:hover .toast-item:last-child {
-            margin-bottom: 0;
+
+        /* Enterprise Precision Canvas for Left Column */
+        .enterprise-canvas {
+            background-color: #070a12;
+            background-image: 
+                radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+                linear-gradient(to right, rgba(99, 102, 241, 0.04) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(99, 102, 241, 0.04) 1px, transparent 1px);
+            background-size: 24px 24px, 72px 72px, 72px 72px;
+            background-position: center center;
         }
     </style>
 </head>
-<body class="text-slate-800 antialiased h-screen w-screen overflow-hidden">
+<body class="text-slate-800 antialiased h-screen w-screen overflow-hidden bg-slate-900 selection:bg-indigo-500 selection:text-white">
 
     <!-- Toast Notification Container -->
-    <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 w-full max-w-sm pointer-events-none"></div>
+    <div id="toast-container" class="fixed top-5 right-5 z-[9999] w-full max-w-sm pointer-events-none"></div>
 
     <div class="flex h-full w-full">
-        <!-- Left Side: Branding (Hidden on mobile) -->
-        <div class="hidden lg:flex flex-col justify-between w-1/2 bg-brand-dark p-12 relative overflow-hidden">
-            <div class="absolute top-[-10%] left-[-10%] w-96 h-96 bg-brand-primary rounded-full mix-blend-multiply filter blur-3xl opacity-20"></div>
-            <div class="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-brand-accent rounded-full mix-blend-multiply filter blur-3xl opacity-20"></div>
+        
+        <!-- Left Side: Enterprise Architectural Hero (Minimal, Compact, Professional) -->
+        <div class="hidden lg:flex flex-col justify-between w-1/2 enterprise-canvas p-12 lg:p-14 relative overflow-hidden border-r border-slate-800/80">
             
-            <div class="relative z-10 flex items-center gap-3">
-                <div class="w-10 h-10 bg-brand-primary rounded-lg flex items-center justify-center shadow-lg">
-                    <i data-lucide="layers" class="text-white w-6 h-6"></i>
-                </div>
-                <h1 class="text-2xl font-bold text-white tracking-tight">Yana OS</h1>
+            <!-- Architectural Vector Blueprint Graphic (Subtle, High-Craft, Non-Cluttered) -->
+            <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-40">
+                <svg class="w-[620px] h-[620px]" viewBox="0 0 600 600" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="300" cy="300" r="260" stroke="rgba(99, 102, 241, 0.12)" stroke-width="1" stroke-dasharray="4 6"/>
+                    <circle cx="300" cy="300" r="200" stroke="rgba(99, 102, 241, 0.18)" stroke-width="1"/>
+                    <circle cx="300" cy="300" r="140" stroke="rgba(16, 185, 129, 0.14)" stroke-width="1" stroke-dasharray="2 4"/>
+                    <line x1="40" y1="300" x2="560" y2="300" stroke="rgba(255, 255, 255, 0.04)" stroke-width="1"/>
+                    <line x1="300" y1="40" x2="300" y2="560" stroke="rgba(255, 255, 255, 0.04)" stroke-width="1"/>
+                    <circle cx="300" cy="100" r="3" fill="#6366f1" fill-opacity="0.6"/>
+                    <circle cx="500" cy="300" r="3" fill="#10b981" fill-opacity="0.6"/>
+                    <circle cx="300" cy="500" r="3" fill="#6366f1" fill-opacity="0.6"/>
+                    <circle cx="100" cy="300" r="3" fill="#10b981" fill-opacity="0.6"/>
+                </svg>
             </div>
 
-            <div class="relative z-10 mb-20">
-                <h2 class="text-4xl lg:text-5xl font-bold text-white leading-tight mb-6">
+            <!-- Soft Directional Atmosphere Ray -->
+            <div class="absolute -top-32 -left-32 w-[520px] h-[520px] bg-indigo-600/[0.12] rounded-full blur-[90px] pointer-events-none"></div>
+            <div class="absolute -bottom-32 -right-32 w-[520px] h-[520px] bg-emerald-500/[0.08] rounded-full blur-[90px] pointer-events-none"></div>
+            
+            <!-- Brand Logo & Name with Bespoke Enterprise Monogram -->
+            <div class="relative z-10 flex items-center gap-3.5">
+                <div class="w-11 h-11 rounded-xl bg-slate-900/90 border border-slate-700/80 shadow-lg shadow-black/40 flex items-center justify-center p-2 backdrop-blur-md">
+                    <svg class="w-full h-full" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="yanaLogoGrad1" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#818cf8"/>
+                                <stop offset="100%" stop-color="#4f46e5"/>
+                            </linearGradient>
+                            <linearGradient id="yanaLogoGrad2" x1="16" y1="8" x2="28" y2="24" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#34d399"/>
+                                <stop offset="100%" stop-color="#059669"/>
+                            </linearGradient>
+                        </defs>
+                        <!-- Dimensional Left Facet of Y -->
+                        <path d="M6 7L16 17V28L6 18V7Z" fill="url(#yanaLogoGrad1)" fill-opacity="0.95"/>
+                        <!-- Dimensional Right Facet of Y -->
+                        <path d="M26 7L16 17V28L26 18V7Z" fill="url(#yanaLogoGrad2)" fill-opacity="0.85"/>
+                        <!-- Apex Precision Diamond -->
+                        <path d="M16 2.5L23.5 8.5L16 14.5L8.5 8.5L16 2.5Z" fill="#ffffff" fill-opacity="0.95"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-bold text-white tracking-tight leading-none">Yana OS</h1>
+                    <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-widest">Enterprise Operations</span>
+                </div>
+            </div>
+
+            <!-- Central Headline & Clean Description -->
+            <div class="relative z-10 mb-16">
+                <h2 class="text-4xl lg:text-5xl font-bold text-white leading-tight mb-6 tracking-tight">
                     Enterprise <br/>
-                    <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-emerald-400">Operations Engine.</span>
+                    <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-indigo-300 to-emerald-400">Operations Engine.</span>
                 </h2>
-                <p class="text-slate-400 text-lg max-w-md">
+                <p class="text-slate-400 text-lg max-w-md leading-relaxed font-normal">
                     Secure access to your centralized project management, timesheets, and financial analytics.
                 </p>
             </div>
 
+            <!-- Clean Minimal Footer -->
             <div class="relative z-10 text-sm text-slate-500 font-medium">
                 &copy; <span id="year"></span> Yana OS Platform. All rights reserved.
             </div>
         </div>
 
-        <!-- Right Side: Login Form -->
-        <div class="w-full lg:w-1/2 flex items-center justify-center p-8 bg-white">
-            <div class="w-full max-w-md">
+        <!-- Right Column: Minimalist Premium Login Form -->
+        <div class="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-10 bg-slate-50">
+            <div id="login-card" class="w-full max-w-md bg-white p-8 sm:p-10 rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-100 transition-all duration-300">
                 
-                <div class="flex lg:hidden items-center gap-3 mb-10 justify-center">
-                    <div class="w-10 h-10 bg-brand-dark rounded-lg flex items-center justify-center shadow-lg">
-                        <i data-lucide="layers" class="text-white w-6 h-6"></i>
+                <!-- Mobile Branding (Hidden on Desktop) -->
+                <div class="flex lg:hidden items-center gap-3 mb-8 justify-center">
+                    <div class="w-10 h-10 rounded-xl bg-slate-900 border border-slate-700/80 shadow-md flex items-center justify-center p-2">
+                        <svg class="w-full h-full" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M6 7L16 17V28L6 18V7Z" fill="#6366f1"/>
+                            <path d="M26 7L16 17V28L26 18V7Z" fill="#10b981"/>
+                            <path d="M16 2.5L23.5 8.5L16 14.5L8.5 8.5L16 2.5Z" fill="#ffffff"/>
+                        </svg>
                     </div>
-                    <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Yana OS</h1>
-                </div>
-
-                <div class="mb-10 text-center lg:text-left">
-                    <h3 class="text-3xl font-bold text-slate-900 mb-2 tracking-tight">Welcome back</h3>
-                    <p class="text-slate-500">Please enter your credentials to access the system.</p>
-                </div>
-
-                <form id="login-form" class="space-y-6">
                     <div>
-                        <label for="username" class="block text-sm font-medium text-slate-700 mb-2">Username</label>
-                        <div class="relative">
-                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <i data-lucide="user" class="h-5 w-5 text-slate-400"></i>
+                        <h1 class="text-xl font-bold text-slate-900 tracking-tight leading-none">Yana OS</h1>
+                        <span class="text-[10px] font-semibold text-slate-500 uppercase tracking-widest">Enterprise</span>
+                    </div>
+                </div>
+
+                <!-- Form Header -->
+                <div class="mb-8">
+                    <h3 class="text-2xl sm:text-[26px] font-bold text-slate-900 tracking-tight mb-2">Welcome back</h3>
+                    <p class="text-slate-500 text-sm">Enter your enterprise credentials to access the system.</p>
+                </div>
+
+                <!-- Form -->
+                <form id="login-form" class="space-y-5" autocomplete="on">
+                    
+                    <!-- Username Field -->
+                    <div>
+                        <label for="username" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-2">
+                            Username
+                        </label>
+                        <div class="input-group relative flex items-center rounded-xl bg-slate-50/80 border border-slate-200">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                <i data-lucide="user" class="input-icon h-4 w-4 text-slate-400 transition-colors"></i>
                             </div>
-                            <input type="text" id="username" name="username" required
-                                class="input-field w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 outline-none focus:bg-white transition-colors"
-                                placeholder="Enter your unique ID" autocomplete="username">
+                            <input 
+                                type="text" 
+                                id="username" 
+                                name="username" 
+                                required
+                                class="w-full pl-10 pr-4 py-3 bg-transparent text-slate-900 placeholder:text-slate-400 text-sm font-medium outline-none rounded-xl"
+                                placeholder="Enter your unique ID" 
+                                autocomplete="username"
+                                spellcheck="false"
+                            >
                         </div>
                     </div>
 
+                    <!-- Password Field -->
                     <div>
                         <div class="flex items-center justify-between mb-2">
-                            <label for="password" class="block text-sm font-medium text-slate-700">Password</label>
+                            <label for="password" class="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+                                Password
+                            </label>
                         </div>
-                        <div class="relative">
-                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <i data-lucide="lock" class="h-5 w-5 text-slate-400"></i>
+                        <div class="input-group relative flex items-center rounded-xl bg-slate-50/80 border border-slate-200">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                <i data-lucide="lock" class="input-icon h-4 w-4 text-slate-400 transition-colors"></i>
                             </div>
-                            <input type="password" id="password" name="password" required maxlength="128"
-                                class="input-field w-full pl-10 pr-12 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 outline-none focus:bg-white transition-colors"
-                                placeholder="••••••••" autocomplete="current-password">
+                            <input 
+                                type="password" 
+                                id="password" 
+                                name="password" 
+                                required 
+                                maxlength="128"
+                                class="w-full pl-10 pr-12 py-3 bg-transparent text-slate-900 placeholder:text-slate-400 text-sm font-medium outline-none rounded-xl"
+                                placeholder="••••••••••••" 
+                                autocomplete="current-password"
+                            >
                             
-                            <!-- Show Password Toggle Feature -->
-                            <button type="button" onclick="togglePassword()" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-brand-primary transition-colors focus:outline-none">
-                                <i id="eye-icon" data-lucide="eye" class="h-5 w-5"></i>
+                            <!-- Show/Hide Password Toggle -->
+                            <button 
+                                type="button" 
+                                id="pwd-toggle-btn"
+                                onclick="togglePassword()" 
+                                class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-indigo-600 transition-colors focus:outline-none"
+                                aria-label="Toggle password visibility"
+                                tabindex="-1"
+                            >
+                                <i id="eye-icon" data-lucide="eye" class="h-4 w-4"></i>
                             </button>
                         </div>
                     </div>
 
-                    <button type="submit" id="login-btn"
-                        class="w-full bg-brand-primary hover:bg-indigo-700 text-white font-medium py-3 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center mt-4">
-                        <span id="btn-text">Sign In Securely</span>
-                        <i id="btn-spinner" data-lucide="loader-2" class="hidden h-5 w-5 animate-spin"></i>
-                    </button>
+                    <!-- Modern Robust Submit Button -->
+                    <div class="pt-2">
+                        <button 
+                            type="submit" 
+                            id="login-btn"
+                            class="group btn-sheen relative w-full h-12 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-medium rounded-xl shadow-md shadow-indigo-600/20 hover:shadow-lg hover:shadow-indigo-600/30 active:scale-[0.99] transition-all duration-150 flex items-center justify-center focus:outline-none focus:ring-4 focus:ring-indigo-500/25"
+                        >
+                            <!-- Content Slot managed dynamically by JavaScript -->
+                            <div id="btn-content" class="flex items-center justify-center gap-2 text-sm font-semibold tracking-wide">
+                                <i data-lucide="lock" class="w-4 h-4 text-indigo-200"></i>
+                                <span>Sign In Securely</span>
+                                <i data-lucide="arrow-right" class="w-4 h-4 text-indigo-200 group-hover:translate-x-0.5 transition-transform"></i>
+                            </div>
+                        </button>
+                    </div>
                 </form>
                 
-                <div class="mt-8 text-center text-sm text-slate-400">
-                    <i data-lucide="shield-check" class="inline-block w-4 h-4 mr-1"></i>
-                    Encrypted & Monitored Access
+                <!-- Bottom Security Assurance -->
+                <div class="mt-8 pt-6 border-t border-slate-100 flex items-center justify-center gap-2 text-xs text-slate-400 font-medium">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+                    <span>256-Bit SSL Encrypted & Monitored Access</span>
                 </div>
             </div>
         </div>
     </div>
 
     <script>
+        // Set dynamic copyright year
         document.getElementById('year').textContent = new Date().getFullYear();
         lucide.createIcons();
 
+        // Dynamic API Base URL resolver
         const getApiBaseUrl = () => {
-            if (window.location.origin && window.location.origin.includes(':8000')) {
-                return window.location.origin;
+            const origin = window.location.origin || '';
+            const hostname = window.location.hostname || '';
+
+            // Running directly on port 8000
+            if (origin.includes(':8000')) {
+                return origin;
             }
-            if (window.location.hostname === 'yana-frontend.vercel.app' || window.location.hostname.endsWith('vercel.app')) {
+            // Running on Vercel production
+            if (hostname === 'yana-frontend.vercel.app' || hostname.endsWith('vercel.app')) {
                 return 'https://yana-tech-project-backend-d0sj.onrender.com';
+            }
+            // Running locally (supports 127.0.0.1 or localhost on port 5500, 3000, 5173, etc.)
+            if (hostname === '127.0.0.1' || hostname === 'localhost') {
+                return `http://${hostname}:8000`;
             }
             return 'http://localhost:8000';
         };
@@ -209,26 +336,62 @@
             TOKEN_KEY: 'yana_os_token'
         };
 
-        // --- UI Utilities ---
+        // --- Notification System ---
         function showToast(message, type = 'info') {
             const container = document.getElementById('toast-container');
-            const toast = document.createElement('div');
-            let iconSvg = ''; let bgColor = '';
-            
-            if (type === 'error') { bgColor = 'bg-brand-alert'; iconSvg = `<i data-lucide="alert-circle" class="w-5 h-5 text-white"></i>`; } 
-            else if (type === 'success') { bgColor = 'bg-brand-accent'; iconSvg = `<i data-lucide="check-circle-2" class="w-5 h-5 text-white"></i>`; } 
-            else { bgColor = 'bg-slate-800'; iconSvg = `<i data-lucide="info" class="w-5 h-5 text-white"></i>`; }
+            if (!container) return;
 
-            toast.className = `toast-item toast-enter flex items-center p-4 rounded-lg shadow-lg text-white pointer-events-auto ${bgColor}`;
-            toast.innerHTML = `<div class="mr-3">${iconSvg}</div><div class="font-medium text-sm flex-1">${message}</div><button onclick="this.parentElement.remove()" class="ml-4 opacity-80 hover:opacity-100"><i data-lucide="x" class="w-4 h-4"></i></button>`;
+            const toast = document.createElement('div');
+            let iconSvg = '';
+            let bgStyles = '';
+
+            if (type === 'error') {
+                bgStyles = 'bg-rose-600 text-white border-rose-500';
+                iconSvg = `<i data-lucide="alert-circle" class="w-5 h-5 shrink-0 text-white"></i>`;
+            } else if (type === 'success') {
+                bgStyles = 'bg-emerald-600 text-white border-emerald-500';
+                iconSvg = `<i data-lucide="check-circle-2" class="w-5 h-5 shrink-0 text-white"></i>`;
+            } else {
+                bgStyles = 'bg-slate-900 text-white border-slate-800';
+                iconSvg = `<i data-lucide="info" class="w-5 h-5 shrink-0 text-indigo-400"></i>`;
+            }
+
+            toast.className = `toast-item toast-enter flex items-center p-3.5 rounded-xl border text-sm font-medium shadow-lg pointer-events-auto ${bgStyles}`;
+            toast.innerHTML = `
+                <div class="mr-3 flex items-center">${iconSvg}</div>
+                <div class="flex-1 leading-snug break-words">${message}</div>
+                <button type="button" class="ml-3 text-white/70 hover:text-white transition-opacity focus:outline-none p-1" aria-label="Close notification">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            `;
+
+            // Close button click listener
+            const closeBtn = toast.querySelector('button');
+            if (closeBtn) {
+                closeBtn.addEventListener('click', () => removeToast(toast));
+            }
+
             container.appendChild(toast);
-            lucide.createIcons();
-            setTimeout(() => { toast.classList.remove('toast-enter'); toast.classList.add('toast-exit'); setTimeout(() => toast.remove(), 400); }, 4000);
+            lucide.createIcons({ root: toast });
+
+            const timer = setTimeout(() => {
+                removeToast(toast);
+            }, 4500);
+
+            function removeToast(el) {
+                clearTimeout(timer);
+                el.classList.remove('toast-enter');
+                el.classList.add('toast-exit');
+                setTimeout(() => el.remove(), 320);
+            }
         }
 
+        // --- Password Toggle ---
         function togglePassword() {
             const pwdInput = document.getElementById('password');
             const eyeIcon = document.getElementById('eye-icon');
+            if (!pwdInput || !eyeIcon) return;
+
             if (pwdInput.type === 'password') {
                 pwdInput.type = 'text';
                 eyeIcon.setAttribute('data-lucide', 'eye-off');
@@ -236,61 +399,147 @@
                 pwdInput.type = 'password';
                 eyeIcon.setAttribute('data-lucide', 'eye');
             }
-            lucide.createIcons();
+            lucide.createIcons({ root: document.getElementById('pwd-toggle-btn') });
         }
 
+        // --- JWT Parser Helper ---
         function parseJwt(token) {
             try {
                 const base64Url = token.split('.')[1];
                 const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
                 const jsonPayload = decodeURIComponent(atob(base64).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join(''));
                 return JSON.parse(jsonPayload);
-            } catch (e) { return null; }
+            } catch (e) {
+                return null;
+            }
         }
 
-        // --- Auth Submission ---
+        // --- Form Shake Feedback on Error ---
+        function triggerCardShake() {
+            const card = document.getElementById('login-card');
+            if (card) {
+                card.classList.remove('shake-animation');
+                void card.offsetWidth; // Force DOM reflow
+                card.classList.add('shake-animation');
+            }
+        }
+
+        // --- Deterministic Button State Machine ---
+        // Completely isolates the spinner from Lucide global DOM mutation loops!
+        function setButtonState(state, message = '') {
+            const submitBtn = document.getElementById('login-btn');
+            const btnContent = document.getElementById('btn-content');
+            if (!submitBtn || !btnContent) return;
+
+            if (state === 'loading') {
+                submitBtn.disabled = true;
+                submitBtn.classList.add('cursor-not-allowed', 'opacity-90');
+                submitBtn.classList.remove('hover:from-indigo-500', 'hover:to-indigo-600');
+                
+                // Embedded standalone SVG spinner - zero reliance on Lucide DOM mutation
+                btnContent.innerHTML = `
+                    <svg class="animate-spin h-4 w-4 text-white shrink-0" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-80" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span>${message || 'Authenticating...'}</span>
+                `;
+            } else if (state === 'success') {
+                submitBtn.disabled = true;
+                submitBtn.classList.remove('cursor-not-allowed', 'opacity-90', 'from-indigo-600', 'to-indigo-700');
+                submitBtn.classList.add('bg-emerald-600', 'from-emerald-600', 'to-emerald-700');
+                
+                btnContent.innerHTML = `
+                    <svg class="w-4 h-4 text-white shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
+                    </svg>
+                    <span>${message || 'Authenticated! Redirecting...'}</span>
+                `;
+            } else { // 'idle'
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('cursor-not-allowed', 'opacity-90', 'bg-emerald-600', 'from-emerald-600', 'to-emerald-700');
+                submitBtn.classList.add('from-indigo-600', 'to-indigo-700', 'hover:from-indigo-500', 'hover:to-indigo-600');
+                
+                btnContent.innerHTML = `
+                    <i data-lucide="lock" class="w-4 h-4 text-indigo-200"></i>
+                    <span>Sign In Securely</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4 text-indigo-200 group-hover:translate-x-0.5 transition-transform"></i>
+                `;
+                lucide.createIcons({ root: btnContent });
+            }
+        }
+
+        // --- Authentication Form Submission ---
         document.getElementById('login-form').addEventListener('submit', async (event) => {
             event.preventDefault();
             
             const usernameInput = document.getElementById('username');
             const passwordInput = document.getElementById('password');
-            const submitBtn = document.getElementById('login-btn');
-            const btnText = document.getElementById('btn-text');
-            const btnSpinner = document.getElementById('btn-spinner');
 
-            if (!usernameInput.value.trim() || !passwordInput.value) {
+            const username = usernameInput ? usernameInput.value.trim() : '';
+            const password = passwordInput ? passwordInput.value : '';
+
+            // Client-side validation
+            if (!username || !password) {
                 showToast("Please enter both username and password.", "error");
+                triggerCardShake();
+                if (!username) usernameInput.focus();
+                else passwordInput.focus();
                 return;
             }
 
-            if (passwordInput.value.length > 128) {
+            if (password.length > 128) {
                 showToast("Password cannot exceed 128 characters.", "error");
+                triggerCardShake();
+                passwordInput.focus();
                 return;
             }
 
-            submitBtn.disabled = true; submitBtn.classList.add('opacity-70', 'cursor-not-allowed');
-            btnText.classList.add('hidden'); btnSpinner.classList.remove('hidden');
+            // Engage loading state
+            setButtonState('loading', 'Verifying Credentials...');
 
             const formData = new URLSearchParams();
-            formData.append('username', usernameInput.value.trim());
-            formData.append('password', passwordInput.value);
+            formData.append('username', username);
+            formData.append('password', password);
+
+            // AbortController with 14-second timeout to prevent indefinite hanging
+            const abortController = new AbortController();
+            const timeoutId = setTimeout(() => abortController.abort(), 14000);
 
             try {
                 const response = await fetch(`${CONFIG.API_BASE_URL}/auth/login`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: formData.toString()
+                    body: formData.toString(),
+                    signal: abortController.signal
                 });
+
+                clearTimeout(timeoutId);
 
                 const data = await response.json().catch(() => ({}));
                 
                 if (!response.ok) {
-                    throw new Error(data.detail || data.error || "Authentication failed");
+                    let errorMessage = "Authentication failed. Please verify your credentials.";
+                    if (typeof data.detail === 'string') {
+                        errorMessage = data.detail;
+                    } else if (Array.isArray(data.detail) && data.detail[0]?.msg) {
+                        errorMessage = data.detail[0].msg;
+                    } else if (data.message) {
+                        errorMessage = data.message;
+                    } else if (data.error) {
+                        errorMessage = data.error;
+                    } else if (response.status === 401) {
+                        errorMessage = "Invalid username or password.";
+                    } else if (response.status === 403) {
+                        errorMessage = "Account deactivated. Contact HR or Administrator.";
+                    }
+                    throw new Error(errorMessage);
                 }
 
                 if (data.access_token) {
                     localStorage.setItem(CONFIG.TOKEN_KEY, data.access_token);
-                    showToast("Authentication successful! Redirecting...", "success");
+                    setButtonState('success', 'Access Granted! Redirecting...');
+                    showToast("Authentication successful! Welcome back.", "success");
                     
                     const decoded = parseJwt(data.access_token);
                     
@@ -298,23 +547,38 @@
                     setTimeout(() => {
                         if (decoded && decoded.role && decoded.role.toLowerCase() === 'admin') {
                             if (decoded.access_level === 'ManagerAdmin') {
-                                window.location.href = '/manager';
+                                window.location.href = 'manager/manager.html';
                             } else {
-                                window.location.href = '/admin';
+                                window.location.href = 'admin/admin.html';
                             }
                         } else {
-                            window.location.href = '/employee';
+                            window.location.href = 'employee/employee.html';
                         }
-                    }, 800);
+                    }, 650);
+                    return; // Retain success state until redirect
+                } else {
+                    throw new Error("No access token received from authentication server.");
                 }
+
             } catch (error) {
-                showToast(error.message, "error");
-                submitBtn.disabled = false; submitBtn.classList.remove('opacity-70', 'cursor-not-allowed');
-                btnText.classList.remove('hidden'); btnSpinner.classList.add('hidden');
+                clearTimeout(timeoutId);
+                
+                let displayError = error.message;
+                if (error.name === 'AbortError') {
+                    displayError = "Connection timed out. Backend server is waking up, please retry.";
+                } else if (error.message.includes("Failed to fetch")) {
+                    displayError = "Cannot connect to auth server. Please check your network or local backend.";
+                }
+
+                showToast(displayError, "error");
+                triggerCardShake();
+
+                // Explicitly and safely reset button back to idle state
+                setButtonState('idle');
             }
         });
 
-        // Redirect if already logged in (Verified with Backend)
+        // --- Session Auto-Verification on Page Load ---
         window.addEventListener('DOMContentLoaded', async () => {
             const token = localStorage.getItem(CONFIG.TOKEN_KEY);
             if (token) {
@@ -328,21 +592,20 @@
                             const verifiedUser = await response.json();
                             if (verifiedUser.role && verifiedUser.role.toLowerCase() === 'admin') {
                                 if (verifiedUser.access_level === 'ManagerAdmin') {
-                                    window.location.replace('/manager');
+                                    window.location.replace('manager/manager.html');
                                 } else {
-                                    window.location.replace('/admin');
+                                    window.location.replace('admin/admin.html');
                                 }
                             } else {
-                                window.location.replace('/employee');
+                                window.location.replace('employee/employee.html');
                             }
                             return;
                         } else {
-                            // Backend rejected session key or session is over
-                            console.warn("Session key rejected by backend on login check. Clearing token.");
+                            console.warn("Stored session rejected by server. Clearing token.");
                             localStorage.removeItem(CONFIG.TOKEN_KEY);
                         }
                     } catch (e) {
-                        console.warn("Unable to verify session with backend:", e);
+                        console.warn("Unable to verify existing session:", e);
                         localStorage.removeItem(CONFIG.TOKEN_KEY);
                     }
                 } else {

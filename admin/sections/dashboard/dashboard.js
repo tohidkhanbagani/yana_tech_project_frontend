@@ -554,6 +554,9 @@ function getAdminDashboardTemplate() {
           <div class="flex items-center gap-2 mb-0.5">
             <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Executive Settlement Matrix</span>
             <span class="px-1.5 py-0.2 rounded text-[8px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase">Cash-Flow Ledger</span>
+            <button type="button" onclick="routeApp('attendance', 'audit')" class="px-2 py-0.5 text-[9px] font-black bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg flex items-center gap-1 cursor-pointer transition-colors shadow-2xs" title="Open Staff Work & Attendance Audit Matrix">
+              <i data-lucide="shield-alert" class="w-3 h-3 text-rose-600"></i> Staff Work Audit
+            </button>
           </div>
           <h4 class="text-base font-black text-slate-800 flex items-center gap-2">
             <i data-lucide="calculator" class="w-4 h-4 text-indigo-600"></i> Project Work & Financial Settlement

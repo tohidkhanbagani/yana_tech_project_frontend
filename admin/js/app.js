@@ -2,11 +2,35 @@
      * YANA OS - ADMIN PORTAL ENGINE (Phases 3 & 4)
      */
 
-    // --- Configuration ---
+    // --- Dynamic Configuration Resolver ---
+    const getEnvironmentConfig = () => {
+      const origin = window.location.origin || "";
+      const hostname = window.location.hostname || "";
+      const isVercel = hostname === "yana-frontend.vercel.app" || hostname.endsWith("vercel.app");
+      const isLocal = hostname === "127.0.0.1" || hostname === "localhost";
+
+      let apiUrl = "https://yana-tech-project-backend-d0sj.onrender.com";
+      if (origin.includes(":8000")) {
+        apiUrl = origin;
+      } else if (isLocal) {
+        apiUrl = `http://${hostname}:8000`;
+      }
+
+      const loginUrl = isVercel ? "/" : "../login.html";
+
+      return {
+        API_BASE_URL: apiUrl,
+        TOKEN_KEY: "yana_os_token",
+        LOGIN_URL: loginUrl,
+        isVercel: isVercel,
+      };
+    };
+
+    const ENV = getEnvironmentConfig();
     const CONFIG = {
-      API_BASE_URL: "https://yana-tech-project-backend-d0sj.onrender.com",
-      TOKEN_KEY: "yana_os_token",
-      LOGIN_URL: "/",
+      API_BASE_URL: ENV.API_BASE_URL,
+      TOKEN_KEY: ENV.TOKEN_KEY,
+      LOGIN_URL: ENV.LOGIN_URL,
     };
 
     // --- State Management ---
@@ -392,8 +416,13 @@
 
           try {
             const response = await fetch(`${CONFIG.API_BASE_URL}${endpoint}`, {
+              cache: "no-store",
               ...options,
-              headers,
+              headers: {
+                "Cache-Control": "no-cache",
+                "Pragma": "no-cache",
+                ...headers,
+              },
             });
             if (response.status === 401) {
               redirectToLogin(true);
@@ -879,6 +908,9 @@
                                 </button>
                                 <button onclick="routeApp('attendance', 'leave')" data-view="attendance-leave" title="Employee Leave Requests" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium">
                                     <i data-lucide="calendar-days" class="w-4 h-4 mr-2.5 shrink-0"></i> <span>Leave Requests</span>
+                                </button>
+                                <button onclick="routeApp('attendance', 'audit')" data-view="attendance-audit" title="Staff Work & Task Compliance Audit" class="nav-btn w-full flex items-center px-2.5 py-1.5 rounded-lg transition-all text-xs font-medium text-rose-300 hover:text-white">
+                                    <i data-lucide="shield-alert" class="w-4 h-4 mr-2.5 shrink-0 text-rose-400"></i> <span>Staff Work Audit</span>
                                 </button>
 
                                 <div class="nav-group-divider my-1 border-t border-slate-800/60 hidden"></div>
@@ -2217,6 +2249,88 @@
         lucide.createIcons();
       }
     }
+
+    function confirmDeleteClient(clientId) {
+      const client = (state.allClients || []).find((c) => String(c.id) === String(clientId));
+      const clientName = client ? client.name : "this client";
+      const escapedName = (clientName || "").replace(/'/g, "\\'");
+      const clientProjects = (state.allProjects || []).filter(
+        (p) => String(p.id) === String(client?.project_id) || p.client === client?.name
+      );
+      const projectWarning = clientProjects.length > 0
+        ? `<div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs text-left mb-4 flex items-start gap-2">
+             <i data-lucide="alert-circle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+             <span><strong>Notice:</strong> This client is currently linked to <strong>${clientProjects.length} project(s)</strong>. Deleting the client record will not remove the projects, but will unlink client details.</span>
+           </div>`
+        : "";
+
+      const formHtml = `
+                <div class="text-center pb-2">
+                    <div class="w-14 h-14 bg-rose-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                        <i data-lucide="alert-triangle" class="w-7 h-7 text-brand-alert"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-900 mb-1">Delete Client?</h3>
+                    <p class="text-xs text-slate-500 mb-4 px-2">Are you sure you want to permanently delete <strong>"${escapedName}"</strong>? This action cannot be undone.</p>
+                    ${projectWarning}
+                    <div class="flex space-x-3 mt-4">
+                        <button type="button" onclick="closeModal()" class="flex-1 py-2.5 px-4 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors">Cancel</button>
+                        <button type="button" onclick="executeDeleteClient('${clientId}')" id="btnConfirmDeleteClient" class="flex-1 py-2.5 px-4 bg-brand-alert hover:bg-rose-700 text-white rounded-lg text-sm font-medium transition-colors flex justify-center items-center shadow-sm">
+                            Delete Client
+                        </button>
+                    </div>
+                </div>
+            `;
+      openModal("Confirm Client Deletion", formHtml);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    async function executeDeleteClient(clientId) {
+      const btn = document.getElementById("btnConfirmDeleteClient");
+      if (btn) {
+        btn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin mr-1.5"></i> Deleting...';
+        btn.disabled = true;
+        if (window.lucide) lucide.createIcons();
+      }
+
+      try {
+        await apiFetch(`/clients/delete/${clientId}`, { method: "DELETE" });
+        showToast("Client deleted successfully", "success");
+        closeModal();
+
+        state.allClients = (state.allClients || []).filter((c) => String(c.id) !== String(clientId));
+        if (state.activeClient && String(state.activeClient.id) === String(clientId)) {
+          state.activeClient = null;
+        }
+        lazyLoadedViews["clients"] = false;
+        if (typeof renderAdminApp === "function") {
+          renderAdminApp();
+        }
+      } catch (err) {
+        const errMsg = String(err.message || "");
+        if (errMsg.toLowerCase().includes("not found")) {
+          closeModal();
+          state.allClients = (state.allClients || []).filter((c) => String(c.id) !== String(clientId));
+          if (state.activeClient && String(state.activeClient.id) === String(clientId)) {
+            state.activeClient = null;
+          }
+          lazyLoadedViews["clients"] = false;
+          if (typeof renderAdminApp === "function") {
+            renderAdminApp();
+          }
+          showToast("Client was already removed from the database. View refreshed.", "info");
+        } else {
+          showToast(err.message || "Failed to delete client", "error");
+        }
+      } finally {
+        if (btn) {
+          btn.innerHTML = "Delete Client";
+          btn.disabled = false;
+        }
+      }
+    }
+
+    window.confirmDeleteClient = confirmDeleteClient;
+    window.executeDeleteClient = executeDeleteClient;
 
     // --- PHASE 5: PROJECT ROUTER ---
     
@@ -6938,10 +7052,34 @@ function openAddExpenseModal() {
         await apiFetch(`/projects/delete/${id}`, { method: "DELETE" });
         showToast("Project deleted successfully", "success");
         closeModal();
-        state.allProjects = state.allProjects.filter((p) => p.id !== id);
-        renderAdminProjectsTable();
+        if (state.activeProject && String(state.activeProject.id) === String(id)) {
+          state.activeProject = null;
+        }
+        state.allProjects = (state.allProjects || []).filter((p) => String(p.id) !== String(id));
+        lazyLoadedViews["projects"] = false;
+        if (typeof renderAdminApp === "function") {
+          renderAdminApp();
+        } else {
+          renderAdminProjectsTable();
+        }
       } catch (err) {
-        showToast(err.message, "error");
+        const errMsg = String(err.message || "");
+        if (errMsg.toLowerCase().includes("not found")) {
+          closeModal();
+          if (state.activeProject && String(state.activeProject.id) === String(id)) {
+            state.activeProject = null;
+          }
+          state.allProjects = (state.allProjects || []).filter((p) => String(p.id) !== String(id));
+          lazyLoadedViews["projects"] = false;
+          if (typeof renderAdminApp === "function") {
+            renderAdminApp();
+          } else {
+            renderAdminProjectsTable();
+          }
+          showToast("Project was already removed from the database. View refreshed.", "info");
+        } else {
+          showToast(err.message || "Failed to delete project", "error");
+        }
       } finally {
         if (btn) {
           btn.innerHTML = "Delete";
@@ -7598,21 +7736,41 @@ function openAddExpenseModal() {
 
                         <!-- Login Credentials Card -->
                         <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-                            <div class="flex items-center gap-2 mb-2.5">
-                                <div class="w-6 h-6 rounded-md bg-slate-100 text-slate-600 flex items-center justify-center border border-slate-200/60">
-                                    <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+                            <div class="flex items-center justify-between mb-2.5">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-6 h-6 rounded-md bg-slate-100 text-slate-600 flex items-center justify-center border border-slate-200/60">
+                                        <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+                                    </div>
+                                    <h3 class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Login Credentials</h3>
                                 </div>
-                                <h3 class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Login Credentials</h3>
+                                <span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest bg-slate-100 px-1.5 py-0.5 rounded">Security</span>
                             </div>
                             <div class="space-y-2.5">
                                 <div>
                                     <p class="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">System Username</p>
-                                    <p class="text-xs font-bold text-slate-800">${emp.username || "N/A"}</p>
+                                    <div class="flex items-center justify-between bg-slate-50 border border-slate-200/70 rounded-lg px-2.5 py-1.5">
+                                        <span class="text-xs font-mono font-bold text-slate-800 select-all">${emp.username || "N/A"}</span>
+                                        <button type="button" onclick="window.copyCredentialText('${emp.username || ""}', 'Username copied to clipboard!')" class="text-slate-400 hover:text-brand-primary p-0.5 transition-colors cursor-pointer" title="Copy Username">
+                                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                        </button>
+                                    </div>
                                 </div>
                                 <div>
-                                    <p class="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Access Password</p>
-                                    <div class="mt-1">
-                                        <button onclick="resetEmployeePassword('${emp.id}')" id="btnResetPwd-${emp.id}" class="px-2.5 py-1 bg-rose-50 text-rose-600 border border-rose-100 rounded-md text-[10px] font-bold hover:bg-rose-100 transition-all flex items-center gap-1">
+                                    <div class="flex items-center justify-between mb-0.5">
+                                        <p class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Access Password</p>
+                                        <span class="text-[9px] font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100">Live</span>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200/70 rounded-lg px-2.5 py-1 relative">
+                                        <input type="password" id="emp-pwd-input-${emp.id}" value="${emp.plain_password || 'Employee@123'}" readonly class="w-full bg-transparent border-none p-0 text-xs font-mono font-bold text-slate-800 outline-none select-all cursor-text">
+                                        <button type="button" onclick="window.toggleEmployeeDetailPassword('${emp.id}')" class="text-slate-400 hover:text-slate-700 p-0.5 transition-colors cursor-pointer" title="Show/Hide Password">
+                                            <i id="emp-pwd-eye-${emp.id}" data-lucide="eye" class="w-3.5 h-3.5"></i>
+                                        </button>
+                                        <button type="button" onclick="window.copyCredentialText(document.getElementById('emp-pwd-input-${emp.id}').value, 'Password copied to clipboard!')" class="text-slate-400 hover:text-brand-primary p-0.5 transition-colors cursor-pointer" title="Copy Password">
+                                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                        </button>
+                                    </div>
+                                    <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between">
+                                        <button type="button" onclick="resetEmployeePassword('${emp.id}')" id="btnResetPwd-${emp.id}" class="w-full px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-100 rounded-md text-[10px] font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
                                             <i data-lucide="rotate-ccw" class="w-3 h-3"></i> Reset to Default
                                         </button>
                                     </div>
@@ -9089,10 +9247,57 @@ function openAddExpenseModal() {
       if (window.lucide) lucide.createIcons();
     }
 
+    window.toggleEmployeeDetailPassword = function(empId) {
+      const pwdInput = document.getElementById(`emp-pwd-input-${empId}`);
+      const eyeIcon = document.getElementById(`emp-pwd-eye-${empId}`);
+      if (!pwdInput) return;
+      if (pwdInput.type === "password") {
+        pwdInput.type = "text";
+        if (eyeIcon) eyeIcon.setAttribute("data-lucide", "eye-off");
+      } else {
+        pwdInput.type = "password";
+        if (eyeIcon) eyeIcon.setAttribute("data-lucide", "eye");
+      }
+      if (window.lucide) lucide.createIcons();
+    };
+
+    window.copyCredentialText = function(text, successMsg = "Copied to clipboard!") {
+      if (!text || text === "N/A") {
+        showToast("No credential text to copy.", "warning");
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(successMsg, "success");
+        }).catch(() => {
+          fallbackCopyCredential(text, successMsg);
+        });
+      } else {
+        fallbackCopyCredential(text, successMsg);
+      }
+    };
+
+    function fallbackCopyCredential(text, successMsg) {
+      const textArea = document.createElement("textarea");
+      textArea.value = text;
+      textArea.style.position = "fixed";
+      textArea.style.opacity = "0";
+      document.body.appendChild(textArea);
+      textArea.focus();
+      textArea.select();
+      try {
+        document.execCommand("copy");
+        showToast(successMsg, "success");
+      } catch (err) {
+        showToast("Failed to copy credential.", "error");
+      }
+      document.body.removeChild(textArea);
+    }
+
     async function resetEmployeePassword(empId) {
       const isConfirmed = await customConfirm(
         "Emergency Password Reset",
-        "Are you sure you want to reset this employee's password to the default (YanaUser123!)? This action will immediately overwrite their current credentials.",
+        "Are you sure you want to reset this employee's password to the default (Employee@123)? This action will immediately overwrite their current credentials.",
         "Reset Password",
         "Cancel",
         true
@@ -9100,21 +9305,44 @@ function openAddExpenseModal() {
       if (!isConfirmed) return;
 
       const btn = document.getElementById(`btnResetPwd-${empId}`);
-      const originalHtml = btn.innerHTML;
-      btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Resetting...';
-      btn.disabled = true;
+      const originalHtml = btn ? btn.innerHTML : "";
+      if (btn) {
+        btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Resetting...';
+        btn.disabled = true;
+      }
 
       try {
-        await apiFetch(`/employees/update/${empId}`, {
-          method: "PUT",
-          body: { password: "YanaUser123!" },
+        await apiFetch(`/employees/${empId}/reset-password`, {
+          method: "POST",
+          body: { new_password: "Employee@123" },
+        }).catch(() => {
+          return apiFetch(`/employees/update/${empId}`, {
+            method: "PUT",
+            body: { password: "Employee@123" },
+          });
         });
-        showToast("Password has been reset to default successfully.", "success");
+
+        // Immediately update password input in DOM if open
+        const pwdInput = document.getElementById(`emp-pwd-input-${empId}`);
+        if (pwdInput) {
+          pwdInput.value = "Employee@123";
+        }
+        if (state.activeEmployee && state.activeEmployee.id === empId) {
+          state.activeEmployee.plain_password = "Employee@123";
+        }
+        const cached = (state.allEmployees || []).find((e) => e.id === empId);
+        if (cached) {
+          cached.plain_password = "Employee@123";
+        }
+
+        showToast("Password has been reset to default (Employee@123) successfully.", "success");
       } catch (err) {
         showToast("Failed to reset password: " + err.message, "error");
       } finally {
-        btn.innerHTML = originalHtml;
-        btn.disabled = false;
+        if (btn) {
+          btn.innerHTML = originalHtml;
+          btn.disabled = false;
+        }
         if (window.lucide) lucide.createIcons();
       }
     }
@@ -9864,13 +10092,13 @@ function openAddExpenseModal() {
 
         if (!state.user.role || state.user.role.toLowerCase() !== "admin") {
           console.warn("User role is not admin. Redirecting to employee portal.");
-          window.location.replace("/employee");
+          window.location.replace(ENV.isVercel ? "/employee" : "../employee/employee.html");
           return;
         }
 
         if (state.user.access_level === "ManagerAdmin") {
           console.warn("User access level is ManagerAdmin. Redirecting to manager portal.");
-          window.location.replace("/manager");
+          window.location.replace(ENV.isVercel ? "/manager" : "../manager/manager.html");
           return;
         }
 

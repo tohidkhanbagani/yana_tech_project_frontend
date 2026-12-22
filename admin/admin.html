@@ -4,7 +4,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <base href="/admin/">
+  <script>
+    if (window.location.pathname === "/admin" || window.location.pathname === "/admin/") {
+      document.write('<base href="/admin/">');
+    }
+  </script>
   <title>Yana OS | Executive Control Center</title>
 
   <!-- Google Fonts: Inter -->

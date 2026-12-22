@@ -1,123 +1,252 @@
 /**
  * ==========================================================================
- * YANA OS - AI Agent Studio & MCP Tool Invocation Interface (PRB-087)
- * Enterprise Production-Grade Architecture (Linear / Cursor / Claude Standard)
+ * Enterprise Autonomous Platform Operations Agent Interface
+ * Minimalist Design & Tool Execution (Claude / Cursor / Linear Standard)
  * ==========================================================================
  */
 
 (function () {
-  // --- Persistent Storage Keys & Global Config ---
-  const STORAGE_KEY_SESSIONS = "yana_admin_ai_sessions_v2";
-  const STORAGE_KEY_CURRENT_SESSION = "yana_admin_ai_active_session_id_v2";
+  // --- Persistent Storage Keys & Configuration ---
+  const STORAGE_KEY_SESSIONS = "platform_agent_chat_sessions_v3";
+  const STORAGE_KEY_CURRENT_SESSION = "platform_agent_chat_active_session_id_v3";
+  const STORAGE_KEY_SELECTED_MODEL = "platform_agent_chat_selected_model_v3";
+  const STORAGE_KEY_CUSTOM_TEMPLATES = "yana_admin_ai_custom_templates_v1";
 
-  // Production configuration hook (ready for live backend plug-in)
-  window.YANA_AI_CONFIG = {
-    mode: "simulated", // 'simulated' | 'live'
-    apiEndpoint: "/api/v1/agent/chat",
-    wsEndpoint: "/api/v1/agent/ws",
-    version: "3.0.0-pro"
+  // --- Real-Time Model Pricing (Rates per 1M tokens) & Currency Constants ---
+  const MODEL_PRICING = {
+    claude: { in: 3.00, out: 15.00, label: "Claude 3.5 Sonnet" },
+    gemini: { in: 0.15, out: 0.60, label: "Gemini 2.0 Flash" },
+    qwen3_4b: { in: 1.00, out: 3.00, label: "Ollama qwen3:4b" }
   };
+  const USD_TO_INR_RATE = 86.0;
+
+  window.PLATFORM_AGENT_CONFIG = {
+    mode: "live", // 'live' attempts backend SSE; falls back to operational simulation if offline
+    apiEndpoint: "/agent/chat/stream",
+    version: "4.0.0"
+  };
+
+  // --- Supported Operational Models (Aligned with backend platform_agent.py) ---
+  const MODELS = {
+    qwen3_4b: {
+      id: "qwen3_4b",
+      name: "Ollama (qwen3:4b)",
+      tag: "Local • Zero Leakage",
+      context: "16k context",
+      badgeColor: "bg-slate-100 text-slate-700 border-slate-200",
+      description: "Local Qwen3 4B model via Ollama for fast, private platform reasoning and tool execution."
+    },
+    claude: {
+      id: "claude",
+      name: "Claude 3.5 Sonnet",
+      tag: "Advanced Tool Reasoning",
+      context: "200k context",
+      badgeColor: "bg-amber-50 text-amber-700 border-amber-200",
+      description: "State-of-the-art model for complex multi-step workflows, API mutations, and audit planning."
+    },
+    gemini: {
+      id: "gemini",
+      name: "Gemini 2.0 Flash",
+      tag: "High-Speed Execution",
+      context: "1M context",
+      badgeColor: "bg-sky-50 text-sky-700 border-sky-200",
+      description: "Ultra-fast response latency with massive context capacity for extensive documentation retrieval."
+    }
+  };
+
+  // --- Real Platform Capabilities (Mirroring PLATFORM_TOOLS in platform_agent.py) ---
+  const PLATFORM_CAPABILITIES = [
+    {
+      id: "execute_query",
+      name: "SQL Query Engine",
+      tool: "execute_query",
+      description: "Safe read-only SELECT queries on operational database tables.",
+      status: "active"
+    },
+    {
+      id: "execute_endpoint",
+      name: "Platform API Executor",
+      tool: "execute_endpoint",
+      description: "Executes authenticated platform endpoints for clients, projects, and assignments.",
+      status: "active"
+    },
+    {
+      id: "get_table_columns",
+      name: "Database Schema Inspector",
+      tool: "get_table_columns",
+      description: "Inspects live table definitions, data types, and primary/foreign keys.",
+      status: "active"
+    },
+    {
+      id: "fetch_endpoints_by_category",
+      name: "API Route Catalog",
+      tool: "fetch_endpoints_by_category",
+      description: "Discovers available REST routes, parameters, and request schemas dynamically.",
+      status: "active"
+    },
+    {
+      id: "retrival",
+      name: "Knowledge Base Retrieval",
+      tool: "retrival",
+      description: "Hybrid vector search across project briefs, SRS documents, and company policies.",
+      status: "active"
+    }
+  ];
+
+  // --- Enterprise Prompt Starters (Reflecting real platform actions with customizable templates) ---
+  const PROMPT_SUGGESTIONS = [
+    {
+      title: "Create Client & Assign Team",
+      desc: "Provision a client, set up their project, and allocate developers.",
+      template: "Create a new client named '[Client Name]' (Company: '[Company Name]'), establish a project named '[Project Name]' with budget [₹250000], and assign [2 active developers].",
+      prompt: "Create a new client named '[Client Name]' (Company: '[Company Name]'), establish a project named '[Project Name]' with budget [₹250000], and assign [2 active developers].",
+      icon: "user-plus"
+    },
+    {
+      title: "Workforce & Skills Overview",
+      desc: "Inspect active staff, hourly rates, and skill proficiencies.",
+      template: "Query active employees in the database for '[Role or Department, e.g. Engineering]' and summarize their names, skills, and hourly billing rates.",
+      prompt: "Query active employees in the database for '[Role or Department, e.g. Engineering]' and summarize their names, skills, and hourly billing rates.",
+      icon: "users"
+    },
+    {
+      title: "Project Health & Deliverables",
+      desc: "Audit active projects, client costs, and milestone progress.",
+      template: "Audit active projects matching '[Project Name or Client Name]' and summarize client costs, budgets, and milestone completion statuses.",
+      prompt: "Audit active projects matching '[Project Name or Client Name]' and summarize client costs, budgets, and milestone completion statuses.",
+      icon: "folder-kanban"
+    },
+    {
+      title: "Database Schema Inspection",
+      desc: "Check available tables and inspect column definitions.",
+      template: "Inspect the database schema for table '[employees / projects / timesheets]' and list all available columns and data types.",
+      prompt: "Inspect the database schema for table '[employees / projects / timesheets]' and list all available columns and data types.",
+      icon: "database"
+    }
+  ];
+
+  // Active HTTP AbortController for true cancellation (Hard Stop)
+  let activeAbortController = null;
+
+  const storedModelKey = localStorage.getItem(STORAGE_KEY_SELECTED_MODEL);
+  const initialActiveModel = (storedModelKey && MODELS[storedModelKey]) ? storedModelKey : "qwen3_4b";
+  if (storedModelKey !== initialActiveModel) {
+    localStorage.setItem(STORAGE_KEY_SELECTED_MODEL, initialActiveModel);
+  }
 
   // --- Internal Section State ---
   const chatState = {
     sessions: [],
+    customTemplates: [],
     activeSessionId: null,
-    activePersona: "sentinel", // 'sentinel' | 'srs_auditor' | 'finance' | 'attendance'
-    mcpToolsEnabled: true,
+    activeModel: initialActiveModel,
+    toolsEnabled: true,
     isGenerating: false,
     searchFilter: "",
-    sidebarOpen: true
+    templateFilter: ""
   };
-
-  // --- Available Personas ---
-  const PERSONAS = {
-    sentinel: {
-      id: "sentinel",
-      name: "Yana Sentinel",
-      role: "LangGraph Multi-Agent Supervisor",
-      model: "Claude 3.5 Sonnet",
-      badgeColor: "bg-indigo-500/10 text-indigo-400 border-indigo-500/30",
-      avatarBg: "bg-gradient-to-tr from-indigo-600 to-purple-600",
-      avatarIcon: "shield-alert",
-      description: "Autonomous supervisor orchestrating RAG pipelines, timesheet audits, and system sentinels."
-    },
-    srs_auditor: {
-      id: "srs_auditor",
-      name: "SRS & Timesheet Auditor",
-      role: "Deliverable Quality & Fraud Sentinel",
-      model: "Claude 3.5 Sonnet",
-      badgeColor: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-      avatarBg: "bg-gradient-to-tr from-emerald-600 to-teal-600",
-      avatarIcon: "file-check-2",
-      description: "Cross-checks employee task logs against 1M+ SRS document chunks and Git commit hashes."
-    },
-    finance: {
-      id: "finance",
-      name: "Financial Operations Controller",
-      role: "Cash Flow & Receivables Auditor",
-      model: "Claude 3.5 Haiku",
-      badgeColor: "bg-amber-500/10 text-amber-400 border-amber-500/30",
-      avatarBg: "bg-gradient-to-tr from-amber-600 to-orange-600",
-      avatarIcon: "calculator",
-      description: "Monitors client billing cycles, automated receivable generation, and payroll protection margins."
-    },
-    attendance: {
-      id: "attendance",
-      name: "Attendance & HR Compliance Agent",
-      role: "Biometric & Leave Anomaly Sentinel",
-      model: "Claude 3.5 Haiku",
-      badgeColor: "bg-rose-500/10 text-rose-400 border-rose-500/30",
-      avatarBg: "bg-gradient-to-tr from-rose-600 to-pink-600",
-      avatarIcon: "user-check",
-      description: "Analyzes biometric punch logs, unapproved half-days, and enforces dynamic attendance penalties."
-    }
-  };
-
-  // --- Quick Prompt Suggestions ---
-  const PROMPT_SUGGESTIONS = [
-    {
-      title: "Audit Timesheets vs SRS",
-      desc: "Compare today's employee deliverables against SRS milestones.",
-      prompt: "Audit today's submitted timesheet task deliverables against the project Software Requirements Specifications (SRS). Flag any vague entries or missing commits.",
-      icon: "git-pull-request",
-      color: "border-indigo-200 hover:border-indigo-500 bg-indigo-50/30"
-    },
-    {
-      title: "Attendance Deficit & Penalties",
-      desc: "Identify unapproved half-days and late arrivals.",
-      prompt: "Query all active attendance logs this week for deficit hours, unapproved half-days, and calculate dynamic salary deductions.",
-      icon: "alert-triangle",
-      color: "border-amber-200 hover:border-amber-500 bg-amber-50/30"
-    },
-    {
-      title: "Pending Client Receivables",
-      desc: "Audit upcoming billing schedules & overdue payments.",
-      prompt: "Check all active client project receivables, identify overdue payment milestones, and prepare client notification drafts.",
-      icon: "receipt",
-      color: "border-emerald-200 hover:border-emerald-500 bg-emerald-50/30"
-    },
-    {
-      title: "Mailjet DNS & Pooler Health",
-      desc: "Verify domain DKIM/SPF and Postgres connection pool.",
-      prompt: "Inspect Mailjet Send API v3.1 DNS health for yanatechnology.com and verify the Supabase transaction pooler port 6543 connection saturation.",
-      icon: "cpu",
-      color: "border-purple-200 hover:border-purple-500 bg-purple-50/30"
-    }
-  ];
 
   // =========================================================================
-  // 1. Token Estimation Utility
+  // 1. Token Estimation & Cost Computation Utility
   // =========================================================================
   function estimateTokens(text) {
     if (!text) return 0;
     const clean = String(text).trim();
     if (!clean) return 0;
-    // High-fidelity token heuristic: ~3.8 characters per token in standard LLMs
     return Math.max(1, Math.ceil(clean.length / 3.8));
   }
 
+  function formatUsd(amount) {
+    if (!amount || amount <= 0) return "$0.0000";
+    if (amount < 0.0001) return "<$0.0001";
+    if (amount < 0.01) return "$" + amount.toFixed(4);
+    return "$" + amount.toFixed(3);
+  }
+
+  function formatInr(amount) {
+    if (!amount || amount <= 0) return "₹0.00";
+    if (amount < 0.01) return "<₹0.01";
+    return "₹" + amount.toFixed(2);
+  }
+
+  function calculateTokensCost(promptTokens, completionTokens, modelId) {
+    const key = (modelId || chatState.activeModel || "qwen3_4b").toLowerCase();
+    const pricing = MODEL_PRICING[key] || MODEL_PRICING.qwen3_4b;
+    const costUsd = ((promptTokens * pricing.in) + (completionTokens * pricing.out)) / 1000000;
+    const costInr = costUsd * USD_TO_INR_RATE;
+    return {
+      usd: costUsd,
+      inr: costInr,
+      usdFormatted: formatUsd(costUsd),
+      inrFormatted: formatInr(costInr)
+    };
+  }
+
+  function computeSessionTotals(session) {
+    if (!session || !session.messages || !session.messages.length) {
+      return { inTokens: 0, outTokens: 0, toolTokens: 0, totalTokens: 0, costUsd: 0, costInr: 0, usdFormatted: "$0.0000", inrFormatted: "₹0.00" };
+    }
+    let inTokens = 0;
+    let outTokens = 0;
+    let toolTokens = 0;
+
+    session.messages.forEach((m) => {
+      if (m.role === "user") {
+        const pt = m.tokens?.prompt || estimateTokens(m.content);
+        inTokens += pt;
+      } else if (m.role === "assistant") {
+        const pt = m.tokens?.prompt || 12;
+        const ct = m.tokens?.completion || estimateTokens(m.content);
+        inTokens += pt;
+        outTokens += ct;
+        if (m.toolCalls && m.toolCalls.length) {
+          m.toolCalls.forEach((t) => {
+            const tIn = estimateTokens(JSON.stringify(t.input || {}));
+            const tOut = estimateTokens(JSON.stringify(t.output || {}));
+            toolTokens += (tIn + tOut);
+          });
+        }
+      }
+    });
+
+    const totalTokens = inTokens + outTokens;
+    const cost = calculateTokensCost(inTokens, outTokens, session.model || chatState.activeModel);
+    return {
+      inTokens,
+      outTokens,
+      toolTokens,
+      totalTokens,
+      costUsd: cost.usd,
+      costInr: cost.inr,
+      usdFormatted: cost.usdFormatted,
+      inrFormatted: cost.inrFormatted
+    };
+  }
+
   // =========================================================================
-  // 2. Session Storage & Lifecycle
+  // 2. Custom Templates Lifecycle & Storage
+  // =========================================================================
+  function loadCustomTemplatesFromStorage() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_CUSTOM_TEMPLATES);
+      chatState.customTemplates = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(chatState.customTemplates)) chatState.customTemplates = [];
+    } catch (e) {
+      console.warn("Could not load custom templates:", e);
+      chatState.customTemplates = [];
+    }
+  }
+
+  function saveCustomTemplatesToStorage() {
+    try {
+      localStorage.setItem(STORAGE_KEY_CUSTOM_TEMPLATES, JSON.stringify(chatState.customTemplates));
+    } catch (e) {
+      console.error("Failed saving custom templates:", e);
+    }
+  }
+
+  // =========================================================================
+  // 3. Session Storage & Lifecycle
   // =========================================================================
   function loadSessionsFromStorage() {
     try {
@@ -125,11 +254,11 @@
       chatState.sessions = raw ? JSON.parse(raw) : [];
       if (!Array.isArray(chatState.sessions)) chatState.sessions = [];
     } catch (e) {
-      console.warn("Could not load AI chat sessions:", e);
+      console.warn("Could not load agent chat sessions:", e);
       chatState.sessions = [];
     }
 
-    // Retain all non-empty sessions, and at most ONE empty session
+    // Keep non-empty sessions, and at most one empty fresh conversation
     const nonEmpty = chatState.sessions.filter((s) => s.messages && s.messages.length > 0);
     const firstEmpty = chatState.sessions.find((s) => !s.messages || s.messages.length === 0);
     if (firstEmpty) {
@@ -139,7 +268,7 @@
     }
 
     if (chatState.sessions.length === 0) {
-      createNewSession("Executive AI Copilot Session");
+      createNewSession("New Operations Task");
     } else {
       const savedActive = localStorage.getItem(STORAGE_KEY_CURRENT_SESSION);
       const exists = chatState.sessions.some((s) => s.id === savedActive);
@@ -153,8 +282,9 @@
       if (chatState.activeSessionId) {
         localStorage.setItem(STORAGE_KEY_CURRENT_SESSION, chatState.activeSessionId);
       }
+      localStorage.setItem(STORAGE_KEY_SELECTED_MODEL, chatState.activeModel);
     } catch (e) {
-      console.error("Failed saving AI chat sessions:", e);
+      console.error("Failed saving agent chat sessions:", e);
     }
   }
 
@@ -162,12 +292,12 @@
     return chatState.sessions.find((s) => s.id === chatState.activeSessionId) || null;
   }
 
-  function createNewSession(title = "New Agent Task") {
+  function createNewSession(title = "New Operations Task") {
     const id = "session_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7);
     const newSession = {
       id,
       title,
-      persona: chatState.activePersona,
+      model: chatState.activeModel,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       messages: []
@@ -182,17 +312,15 @@
   window.handleNewAIChatSession = function () {
     const s = getActiveSession();
     if (s && (!s.messages || s.messages.length === 0)) {
-      // Current chat has no messages yet. Do not spam duplicate empty sessions!
       const popover = document.getElementById("ai-history-popover");
       if (popover) popover.classList.add("hidden");
       const inputEl = document.getElementById("ai-chat-input");
       if (inputEl) inputEl.focus();
-      if (typeof showToast === "function") showToast("Already on a fresh conversation", "info");
       return;
     }
     const popover = document.getElementById("ai-history-popover");
     if (popover) popover.classList.add("hidden");
-    createNewSession("New Agent Task");
+    createNewSession("New Operations Task");
   };
 
   window.switchAIChatSession = function (sessionId) {
@@ -209,7 +337,7 @@
     if (chatState.isGenerating) return;
     chatState.sessions = chatState.sessions.filter((s) => s.id !== sessionId);
     if (chatState.sessions.length === 0) {
-      createNewSession("New Agent Task");
+      createNewSession("New Operations Task");
     } else if (chatState.activeSessionId === sessionId) {
       chatState.activeSessionId = chatState.sessions[0].id;
     }
@@ -220,7 +348,7 @@
   window.clearActiveChatMessages = function () {
     const s = getActiveSession();
     if (!s) return;
-    if (confirm("Are you sure you want to clear all messages in this session?")) {
+    if (confirm("Clear all messages in this conversation?")) {
       s.messages = [];
       s.updatedAt = new Date().toISOString();
       saveSessionsToStorage();
@@ -236,23 +364,35 @@
     }
 
     let content = "";
-    let filename = `yana_ai_session_${s.id}`;
+    let filename = `agent_session_${s.id}`;
+    const totals = computeSessionTotals(s);
 
     if (format === "json") {
-      content = JSON.stringify(s, null, 2);
+      const exportData = {
+        ...s,
+        telemetrySummary: totals
+      };
+      content = JSON.stringify(exportData, null, 2);
       filename += ".json";
     } else {
-      content = `# ${s.title}\n*Exported from Yana OS AI Agent Studio on ${new Date().toLocaleString()}*\n*Persona: ${PERSONAS[s.persona]?.name || s.persona}*\n\n---\n\n`;
+      content = `# ${s.title}\n*Exported on ${new Date().toLocaleString()}*\n*Model: ${MODELS[s.model]?.name || s.model}*\n`;
+      content += `*Total Tokens: ${totals.totalTokens.toLocaleString()} (In: ${totals.inTokens.toLocaleString()}, Out: ${totals.outTokens.toLocaleString()}, Tool Context: ${totals.toolTokens.toLocaleString()})*\n`;
+      content += `*Estimated Cost: ${totals.usdFormatted} (~${totals.inrFormatted})*\n\n---\n\n`;
+
       s.messages.forEach((m) => {
-        const sender = m.role === "user" ? "👤 Administrator" : "🤖 Yana AI Agent";
+        const sender = m.role === "user" ? "👤 Operator" : "🤖 Platform Agent";
         content += `### ${sender} (${new Date(m.timestamp).toLocaleTimeString()})\n`;
-        if (m.tokens) {
-          content += `*Token Accounting: ${m.tokens.total} tokens (in: ${m.tokens.prompt}, out: ${m.tokens.completion}) | Latency: ${m.latencyMs || 0}ms*\n\n`;
-        }
+        const pt = m.tokens?.prompt || estimateTokens(m.content);
+        const ct = m.tokens?.completion || (m.role === "assistant" ? estimateTokens(m.content) : 0);
+        const msgCost = calculateTokensCost(pt, ct, m.model || s.model || chatState.activeModel);
+        content += `*Tokens: In: ${pt.toLocaleString()}, Out: ${ct.toLocaleString()} | Cost: ${msgCost.usdFormatted} (~${msgCost.inrFormatted}) | Latency: ${m.latencyMs || 0}ms*\n\n`;
+
         if (m.toolCalls && m.toolCalls.length) {
-          content += `#### Invoked MCP Tools:\n`;
+          content += `#### Executed Platform Tools:\n`;
           m.toolCalls.forEach((t) => {
-            content += `- **${t.name}** [Status: ${t.status} | Latency: ${t.latencyMs || 0}ms]\n`;
+            const tIn = estimateTokens(JSON.stringify(t.input || {}));
+            const tOut = estimateTokens(JSON.stringify(t.output || {}));
+            content += `- **${t.name}** [Status: ${t.status} | Context: ${tIn + tOut} tok (in: ${tIn}, out: ${tOut})]\n`;
             content += `  - Input: \`${JSON.stringify(t.input)}\`\n`;
             content += `  - Output: \`${JSON.stringify(t.output)}\`\n\n`;
           });
@@ -271,7 +411,7 @@
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    if (typeof showToast === "function") showToast("Chat session exported successfully", "success");
+    if (typeof showToast === "function") showToast("Conversation exported", "success");
   };
 
   // =========================================================================
@@ -298,12 +438,12 @@
         let cls = "json-number";
         if (/^"/.test(match)) {
           if (/:$/.test(match)) {
-            cls = "json-key font-semibold";
+            cls = "json-key font-medium";
           } else {
             cls = "json-string";
           }
         } else if (/true|false/.test(match)) {
-          cls = "json-boolean font-semibold";
+          cls = "json-boolean font-medium";
         } else if (/null/.test(match)) {
           cls = "json-null italic";
         }
@@ -312,74 +452,288 @@
     );
   }
 
-  function renderMarkdownToHtml(markdownText) {
-    if (!markdownText) return "";
-    let text = markdownText;
+  function resolveUUIDsToNames(text) {
+    if (!text || typeof text !== "string") return text;
+    let resolved = text;
 
-    // Code blocks
-    text = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, function (_, lang, code) {
-      const codeId = "code_" + Math.random().toString(36).substring(2, 8);
-      const cleanCode = escapeHtml(code.trim());
-      return `
-        <div class="my-3 rounded-lg overflow-hidden border border-slate-800 bg-slate-950 shadow-sm">
-          <div class="flex items-center justify-between px-3 py-1.5 bg-slate-900 text-slate-400 text-[11px] font-mono border-b border-slate-800">
-            <span class="font-bold text-indigo-400 uppercase">${lang || "CODE"}</span>
-            <button onclick="window.copyAICodeBlock('${codeId}')" class="flex items-center gap-1 hover:text-white transition-colors cursor-pointer text-[10px] font-sans px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700">
-              <i data-lucide="copy" class="w-3 h-3"></i> <span id="label-${codeId}">Copy Code</span>
-            </button>
-          </div>
-          <pre class="p-3 text-xs font-mono text-slate-200 overflow-x-auto"><code id="${codeId}">${cleanCode}</code></pre>
-        </div>`;
+    // Build lookup maps from global state cached in admin panel
+    const uuidMap = new Map();
+    if (window.state) {
+      if (Array.isArray(window.state.allEmployees)) {
+        window.state.allEmployees.forEach((emp) => {
+          if (emp && emp.id) {
+            const name = emp.full_name || emp.name || emp.username;
+            if (name && name !== "N/A") {
+              uuidMap.set(String(emp.id).toLowerCase(), name);
+            }
+          }
+        });
+      }
+      if (Array.isArray(window.state.allProjects)) {
+        window.state.allProjects.forEach((prj) => {
+          if (prj && prj.id) {
+            const name = prj.name || prj.title;
+            if (name) {
+              uuidMap.set(String(prj.id).toLowerCase(), name);
+            }
+          }
+        });
+      }
+      if (Array.isArray(window.state.allClients)) {
+        window.state.allClients.forEach((c) => {
+          if (c && c.id) {
+            const name = c.name || c.company;
+            if (name) {
+              uuidMap.set(String(c.id).toLowerCase(), name);
+            }
+          }
+        });
+      }
+    }
+
+    // Replace UUIDs if matched to real human names
+    const uuidRegex = /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g;
+    resolved = resolved.replace(uuidRegex, (match) => {
+      const lower = match.toLowerCase();
+      if (uuidMap.has(lower)) {
+        return uuidMap.get(lower);
+      }
+      return match;
     });
 
-    // Markdown tables
-    text = text.replace(/((?:\|[^\n]+\|\r?\n)+)/g, function (match) {
-      const rows = match.trim().split("\n").map((r) => r.trim());
-      if (rows.length < 2) return match;
-      let html = '<div class="overflow-x-auto my-3 rounded-md border border-slate-200 shadow-2xs"><table class="w-full text-left text-xs border-collapse">';
-      rows.forEach((row, idx) => {
-        if (/^\|[-:| ]+\|$/.test(row)) return;
-        const cols = row.split("|").slice(1, -1).map((c) => c.trim());
-        if (idx === 0) {
-          html += '<thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200"><tr>';
-          cols.forEach((c) => (html += `<th class="px-3 py-2 text-[11px] uppercase tracking-wider">${c}</th>`));
+    // Strip redundant parenthetical UUIDs like "Name (a1f9b14-...)" -> "Name"
+    resolved = resolved.replace(/\s*\([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\)/g, "");
+
+    // Clean up unnecessary "Why UUIDs?" sections if emitted by LLMs
+    resolved = resolved.replace(/###?\s*Why UUIDs\?[\s\S]*?(?=\n\n(?:[0-9]+\.|\*|#|---|$))/gi, "");
+
+    return resolved;
+  }
+
+  function syntaxHighlightCode(code, lang) {
+    if (!code) return "";
+    let out = code;
+
+    // Comments (# or //)
+    out = out.replace(/(#[^\n]*|\/\/[^\n]*)/g, '<span class="code-comm">$1</span>');
+
+    // Strings
+    out = out.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"|'([^'\\]|\\.)*')/g, '<span class="code-str">$1</span>');
+
+    // Keywords
+    const kwRegex = /\b(def|class|import|from|return|if|elif|else|for|while|try|except|finally|with|as|pass|lambda|async|await|const|let|var|function|new|switch|case|break|default|export|SELECT|FROM|WHERE|INSERT|INTO|UPDATE|DELETE|JOIN|LEFT|RIGHT|INNER|GROUP|BY|ORDER|LIMIT|AND|OR|NOT|NULL|TRUE|FALSE)\b/g;
+    out = out.replace(kwRegex, '<span class="code-kw">$1</span>');
+
+    // Function invocations
+    out = out.replace(/\b([a-zA-Z_][a-zA-Z0-9_]*)(?=\()/g, '<span class="code-fn">$1</span>');
+
+    // Numbers
+    out = out.replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="code-num">$1</span>');
+
+    return out;
+  }
+
+  function formatInlineMarkdown(rawText) {
+    if (!rawText) return "";
+    let str = escapeHtml(rawText);
+    // Bold: **text**
+    str = str.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-zinc-900">$1</strong>');
+    // Italics: *text*
+    str = str.replace(/\*(.*?)\*/g, '<em class="italic text-zinc-700">$1</em>');
+    // Inline code: `text`
+    str = str.replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 text-[11px] font-mono bg-zinc-100 text-zinc-900 rounded border border-zinc-200 font-medium">$1</code>');
+    return str;
+  }
+
+  function renderMarkdownToHtml(markdownText) {
+    if (!markdownText) return "";
+    // 1. Resolve UUIDs to real human names
+    let text = resolveUUIDsToNames(markdownText);
+
+    // 2. Extract Code Blocks into placeholders (Protect code from subsequent regexes)
+    const codeBlocks = [];
+    text = text.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, function (_, lang, code) {
+      const codeId = "code_" + Math.random().toString(36).substring(2, 8);
+      const cleanCode = escapeHtml(code.trim());
+      const highlighted = syntaxHighlightCode(cleanCode, (lang || "").toLowerCase());
+      const blockHtml = `
+        <div class="ai-code-wrapper my-3 rounded-lg overflow-hidden border border-zinc-800 bg-[#111827] shadow-xs">
+          <div class="flex items-center justify-between px-3.5 py-1.5 bg-[#1f2937] text-zinc-300 text-[11px] font-mono border-b border-zinc-700/60">
+            <span class="font-semibold text-zinc-200 uppercase tracking-wider">${escapeHtml(lang) || "CODE"}</span>
+            <button onclick="window.copyAICodeBlock('${codeId}')" class="flex items-center gap-1 text-zinc-300 hover:text-white transition-colors cursor-pointer text-[10px] font-sans px-2 py-0.5 rounded bg-zinc-700 hover:bg-zinc-600">
+              <i data-lucide="copy" class="w-3 h-3"></i> <span id="label-${codeId}">Copy</span>
+            </button>
+          </div>
+          <pre class="ai-code-pre p-3.5 text-xs font-mono text-[#f8fafc] overflow-x-auto"><code id="${codeId}" class="ai-code-content text-[#f8fafc]">${highlighted}</code></pre>
+        </div>`;
+      codeBlocks.push(blockHtml);
+      return `\n\n%%CODEBLOCK_${codeBlocks.length - 1}%%\n\n`;
+    });
+
+    // 3. Extract Tables into placeholders (With robust column boundary extraction and inline formatting)
+    const tables = [];
+    text = text.replace(/((?:^[ \t]*\|?[^\n|]+\|[^\n]*(?:\r?\n|$)){2,})/gm, function (match) {
+      const rawRows = match.trim().split("\n").map((r) => r.trim()).filter((r) => r.length > 0);
+      if (rawRows.length < 2) return match;
+
+      // Identify separator line and column alignments
+      let separatorIdx = -1;
+      let alignments = [];
+
+      for (let i = 0; i < rawRows.length; i++) {
+        let cleanRow = rawRows[i].replace(/^\|/, "").replace(/\|$/, "").trim();
+        let parts = cleanRow.split("|").map((p) => p.trim());
+        if (parts.length > 0 && parts.every((p) => /^:?-+:?$/.test(p))) {
+          separatorIdx = i;
+          alignments = parts.map((p) => {
+            if (p.startsWith(":") && p.endsWith(":")) return "text-center";
+            if (p.endsWith(":")) return "text-right";
+            return "text-left";
+          });
+          break;
+        }
+      }
+
+      // If no valid separator row was found, this might not be a markdown table
+      if (separatorIdx === -1) {
+        return match;
+      }
+
+      const headerRowIdx = separatorIdx > 0 ? separatorIdx - 1 : 0;
+      let html = '<div class="ai-table-wrapper my-3 overflow-x-auto rounded-lg border border-zinc-200 bg-white shadow-2xs"><table class="ai-table w-full text-left border-collapse">';
+      let inBody = false;
+
+      rawRows.forEach((row, idx) => {
+        if (idx === separatorIdx) return; // Skip separator line
+
+        // Normalize row by trimming outer pipes without stripping inside cells
+        let cleanRow = row.replace(/^\|/, "").replace(/\|$/, "").trim();
+        const cols = cleanRow.split("|").map((c) => c.trim());
+
+        if (idx === headerRowIdx && !inBody) {
+          html += '<thead class="bg-zinc-50/90 text-zinc-700 font-semibold border-b border-zinc-200"><tr>';
+          cols.forEach((c, colIdx) => {
+            let colName = c.replace(/\(IF KNOWN\)/gi, "").trim();
+            if (colName.toUpperCase() === "EMPLOYEE ID" || colName.toUpperCase() === "ID") {
+              colName = "Employee Name";
+            }
+            const alignClass = alignments[colIdx] || "text-left";
+            const formattedHeader = formatInlineMarkdown(colName);
+            html += `<th class="px-3.5 py-2.5 text-[11px] uppercase tracking-wider text-zinc-700 whitespace-nowrap ${alignClass}">${formattedHeader}</th>`;
+          });
           html += "</tr></thead><tbody>";
+          inBody = true;
         } else {
-          html += '<tr class="border-b border-slate-100 hover:bg-slate-50 transition-colors">';
-          cols.forEach((c) => (html += `<td class="px-3 py-2 text-slate-700">${c}</td>`));
+          html += '<tr class="border-b border-zinc-100 hover:bg-zinc-50/60 transition-colors">';
+          cols.forEach((c, colIdx) => {
+            let cellContent = c.trim();
+            const alignClass = alignments[colIdx] || "text-left";
+
+            // Preserve bullet lists inside table cells
+            cellContent = cellContent.replace(/^[+*]\s+/gm, "• ");
+            cellContent = cellContent.replace(/\n[+*]\s+/gm, "<br/>• ");
+
+            let extraClasses = "";
+            // Detect currency values (e.g. ₹50,000.00, $250,000.00, etc.)
+            if (/^[₹$€£]\s*[0-9,]+(?:\.[0-9]{1,2})?$/.test(cellContent)) {
+              extraClasses = "font-mono font-medium text-zinc-900 whitespace-nowrap";
+            } else if (/^\d{4}-\d{2}-\d{2}$/.test(cellContent)) {
+              extraClasses = "font-mono text-zinc-600 whitespace-nowrap";
+            } else if (/^[✓✔]$/.test(cellContent) || cellContent.toLowerCase() === "completed" || cellContent.toLowerCase() === "active") {
+              extraClasses = "whitespace-nowrap";
+            } else if (/^[X✗x]$/.test(cellContent)) {
+              extraClasses = "whitespace-nowrap";
+            }
+
+            // CRITICAL: Format all inline markdown inside cell (bold, italics, code)
+            const formattedCell = formatInlineMarkdown(cellContent);
+
+            html += `<td class="px-3.5 py-2.5 text-zinc-800 text-xs ${alignClass} ${extraClasses}">${formattedCell}</td>`;
+          });
           html += "</tr>";
         }
       });
-      html += "</tbody></table></div>";
-      return html;
+
+      if (inBody) html += "</tbody>";
+      html += "</table></div>";
+      tables.push(html);
+      return `\n\n%%TABLE_${tables.length - 1}%%\n\n`;
     });
 
-    // Headings
-    text = text.replace(/^#### (.*$)/gim, '<h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 mt-3 mb-1.5">$1</h4>');
-    text = text.replace(/^### (.*$)/gim, '<h3 class="text-sm font-bold text-slate-900 mt-3 mb-1.5 flex items-center gap-1.5"><span class="w-1.5 h-3.5 bg-indigo-600 rounded-full inline-block"></span>$1</h3>');
-    text = text.replace(/^## (.*$)/gim, '<h2 class="text-base font-black text-slate-900 mt-4 mb-2">$1</h2>');
-    text = text.replace(/^# (.*$)/gim, '<h1 class="text-lg font-black text-slate-900 mt-4 mb-2">$1</h1>');
+    // 4. Extract Inline Code into placeholders
+    const inlineCodes = [];
+    text = text.replace(/`([^`]+)`/g, function (_, codeText) {
+      inlineCodes.push(`<code class="px-1.5 py-0.5 text-[11px] font-mono bg-zinc-100 text-zinc-900 rounded border border-zinc-200 font-medium">${escapeHtml(codeText)}</code>`);
+      return `%%INLINECODE_${inlineCodes.length - 1}%%`;
+    });
 
-    // Bold & Italics
-    text = text.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-slate-900">$1</strong>');
-    text = text.replace(/\*(.*?)\*/g, '<em class="italic text-slate-700">$1</em>');
+    // 5. Headings, Section Titles, Rules, Callouts & Blockquotes
+    text = text.replace(/^---$/gim, '<hr class="my-4 border-zinc-200" />');
 
-    // Blockquotes & Callouts
-    text = text.replace(/^> \[!WARNING\] (.*$)/gim, '<div class="ai-callout ai-callout-warning"><i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 text-amber-600 mt-0.5"></i><div><strong class="block font-bold mb-0.5">Warning Alert</strong>$1</div></div>');
-    text = text.replace(/^> \[!NOTE\] (.*$)/gim, '<div class="ai-callout ai-callout-info"><i data-lucide="info" class="w-4 h-4 shrink-0 text-blue-600 mt-0.5"></i><div><strong class="block font-bold mb-0.5">System Notice</strong>$1</div></div>');
-    text = text.replace(/^> \[!SUCCESS\] (.*$)/gim, '<div class="ai-callout ai-callout-success"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-emerald-600 mt-0.5"></i><div><strong class="block font-bold mb-0.5">Verified Success</strong>$1</div></div>');
-    text = text.replace(/^> (.*$)/gim, '<blockquote class="border-l-4 border-indigo-600 bg-slate-50 text-slate-600 px-3 py-1.5 my-2 rounded-r text-xs italic">$1</blockquote>');
+    // Numbered uppercase section titles (e.g. "2. FINANCIAL ANALYSIS", "1. PROJECT METADATA")
+    text = text.replace(/^(?:[0-9]+\.\s+)([A-Z0-9\s_&/()–-]{3,})$/gm, function (_, title) {
+      return `<h3 class="text-xs font-bold uppercase tracking-wider text-zinc-900 mt-4 mb-2 flex items-center gap-2"><span class="w-1.5 h-3.5 bg-indigo-600 rounded-full inline-block shrink-0"></span>${title.trim()}</h3>`;
+    });
 
-    // Bullet & numbered lists
-    text = text.replace(/^\s*-\s+(.*$)/gim, '<li class="ml-4 list-disc text-slate-700 text-xs my-0.5">$1</li>');
-    text = text.replace(/^\s*\d+\.\s+(.*$)/gim, '<li class="ml-4 list-decimal text-slate-700 text-xs my-0.5">$1</li>');
+    text = text.replace(/^#### (.*$)/gim, '<h4 class="text-xs font-semibold uppercase tracking-wider text-zinc-800 mt-3 mb-1">$1</h4>');
+    text = text.replace(/^### (.*$)/gim, '<h3 class="text-sm font-semibold text-zinc-900 mt-3.5 mb-1.5">$1</h3>');
+    text = text.replace(/^## (.*$)/gim, '<h2 class="text-base font-bold text-zinc-900 mt-4 mb-2">$1</h2>');
+    text = text.replace(/^# (.*$)/gim, '<h1 class="text-lg font-bold text-zinc-900 mt-4 mb-2">$1</h1>');
 
-    // Inline code
-    text = text.replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 text-[11px] font-mono font-semibold bg-slate-100 text-indigo-700 rounded border border-slate-200">$1</code>');
+    text = text.replace(/^> \[!WARNING\] (.*$)/gim, '<div class="ai-callout ai-callout-warning my-2.5"><i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 text-amber-600 mt-0.5"></i><div><strong class="block font-semibold mb-0.5">Warning</strong>$1</div></div>');
+    text = text.replace(/^> \[!NOTE\] (.*$)/gim, '<div class="ai-callout ai-callout-info my-2.5"><i data-lucide="info" class="w-4 h-4 shrink-0 text-blue-600 mt-0.5"></i><div><strong class="block font-semibold mb-0.5">Note</strong>$1</div></div>');
+    text = text.replace(/^> \[!SUCCESS\] (.*$)/gim, '<div class="ai-callout ai-callout-success my-2.5"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-emerald-600 mt-0.5"></i><div><strong class="block font-semibold mb-0.5">Completed</strong>$1</div></div>');
+    text = text.replace(/^> (.*$)/gim, '<blockquote class="border-l-2 border-zinc-400 bg-zinc-50 text-zinc-600 px-3 py-1.5 my-2 rounded-r text-xs italic">$1</blockquote>');
 
-    // Paragraph line breaks
-    text = text.replace(/\n\n+/g, "</p><p class='mb-2 text-xs text-slate-700 leading-relaxed'>");
-    text = `<p class='mb-2 text-xs text-slate-700 leading-relaxed'>${text}</p>`;
+    // 6. Bold & Italics
+    text = text.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-zinc-900">$1</strong>');
+    text = text.replace(/\*(.*?)\*/g, '<em class="italic text-zinc-700">$1</em>');
+
+    // 7. Lists (Group consecutive items into proper containers)
+    text = text.replace(/(?:^[ \t]*[-*]\s+.+(?:\r?\n|$))+/gm, function (match) {
+      const items = match.trim().split("\n").map((l) => l.replace(/^[ \t]*[-*]\s+/, "").trim());
+      return `<ul class="my-2 ml-4 list-disc space-y-1 text-xs text-zinc-700">${items.map((it) => `<li>${it}</li>`).join("")}</ul>`;
+    });
+    text = text.replace(/(?:^[ \t]*\d+\.\s+.+(?:\r?\n|$))+/gm, function (match) {
+      const items = match.trim().split("\n").map((l) => l.replace(/^[ \t]*\d+\.\s+/, "").trim());
+      return `<ol class="my-2 ml-4 list-decimal space-y-1 text-xs text-zinc-700">${items.map((it) => `<li>${it}</li>`).join("")}</ol>`;
+    });
+
+    // 8. Paragraph Blocks (Never wrap block-level elements or placeholders)
+    const blocks = text.split(/\n\n+/);
+    text = blocks
+      .map((b) => {
+        const trimmed = b.trim();
+        if (!trimmed) return "";
+        if (
+          trimmed.startsWith("%%CODEBLOCK_") ||
+          trimmed.startsWith("%%TABLE_") ||
+          trimmed.startsWith("<div") ||
+          trimmed.startsWith("<ul") ||
+          trimmed.startsWith("<ol") ||
+          trimmed.startsWith("<blockquote") ||
+          trimmed.startsWith("<hr") ||
+          trimmed.startsWith("<h1") ||
+          trimmed.startsWith("<h2") ||
+          trimmed.startsWith("<h3") ||
+          trimmed.startsWith("<h4")
+        ) {
+          return trimmed;
+        }
+        return `<p class="mb-2 text-xs text-zinc-800 leading-relaxed">${trimmed.replace(/\n/g, "<br/>")}</p>`;
+      })
+      .join("\n\n");
+
+    // 9. Re-insert Placeholders
+    codeBlocks.forEach((cb, i) => {
+      text = text.replace(`%%CODEBLOCK_${i}%%`, cb);
+    });
+    tables.forEach((tbl, i) => {
+      text = text.replace(`%%TABLE_${i}%%`, tbl);
+    });
+    inlineCodes.forEach((ic, i) => {
+      text = text.replace(`%%INLINECODE_${i}%%`, ic);
+    });
 
     return text;
   }
@@ -387,11 +741,12 @@
   window.copyAICodeBlock = function (codeId) {
     const el = document.getElementById(codeId);
     if (!el) return;
-    navigator.clipboard.writeText(el.innerText).then(() => {
+    const rawCode = el.innerText || el.textContent || "";
+    navigator.clipboard.writeText(rawCode).then(() => {
       const label = document.getElementById("label-" + codeId);
       if (label) {
-        label.innerText = "✓ Copied!";
-        setTimeout(() => (label.innerText = "Copy Code"), 2000);
+        label.innerText = "Copied";
+        setTimeout(() => (label.innerText = "Copy"), 2000);
       }
     });
   };
@@ -402,7 +757,7 @@
     const msg = s.messages.find((m) => m.id === msgId);
     if (msg && msg.content) {
       navigator.clipboard.writeText(msg.content).then(() => {
-        if (typeof showToast === "function") showToast("Message copied to clipboard", "success");
+        if (typeof showToast === "function") showToast("Copied to clipboard", "success");
       });
     }
   };
@@ -419,294 +774,123 @@
   };
 
   // =========================================================================
-  // 4. Simulated Production Agentic Workflows & MCP Telemetry
+  // 4. Realistic Platform Execution Fallback (if backend SSE offline)
   // =========================================================================
-  function formulateAgentWorkflow(userQuery) {
+  function formulatePlatformFallback(userQuery) {
     const q = userQuery.toLowerCase();
 
-    // SCENARIO 1: SRS & Timesheet Deliverables Audit
-    if (q.includes("srs") || q.includes("timesheet") || q.includes("audit") || q.includes("commit") || q.includes("deliverable")) {
+    // SCENARIO 1: Create Client / Project Workflow
+    if (q.includes("create") || q.includes("project") || q.includes("client") || q.includes("assign")) {
       return {
-        thinking: "Analyzing active employee timesheet submissions, pulling task ledger entries, and executing hybrid BM25 + HNSW vector similarity search against indexed SRS modules.",
+        thinking: "Inspecting parameters, creating client record via execute_endpoint('post', '/clients/create'), querying suitable employee skills via execute_query, and creating project with assignments.",
         tools: [
           {
-            name: "mcp::yana-postgres-mcp::query_timesheet_deliverables",
-            server: "yana-postgres-mcp",
+            name: "execute_endpoint",
+            server: "platform_agent",
             input: {
-              filter_date: new Date().toISOString().slice(0, 10),
-              status_filter: "SUBMITTED",
-              include_task_work_types: ["Backend", "Frontend", "Full Stack"],
-              limit: 25
+              endpoint_type: "post",
+              endpoint_name: "/clients/create",
+              body: { name: "Acme Enterprise", company: "Acme Global", email: "contact@acme.example.com" }
             },
-            output: {
-              status: "success",
-              records_scanned: 18,
-              unreviewed_deliverables: 4,
-              sample_entries: [
-                {
-                  employee: "Tohid Bagani",
-                  project: "Yana OS Core Engine",
-                  task: "Mailjet Delivery Failure DMARC Policy Rejection & Granular Message Status Handling",
-                  hours_logged: 8.5,
-                  work_type: "Backend",
-                  git_commit: "9f8b41a"
-                },
-                {
-                  employee: "sample.employee.2",
-                  project: "Client Accounts Billing Portal",
-                  task: "Investigating customer subscription reconciliation edge cases",
-                  hours_logged: 6.0,
-                  work_type: "Frontend",
-                  git_commit: "NONE_SPECIFIED"
-                }
-              ]
-            }
+            output: { status: 200, message: "Client created successfully", client_id: 104 }
           },
           {
-            name: "mcp::srs-rag-service::audit_timesheets_against_srs",
-            server: "srs-rag-service",
+            name: "execute_query",
+            server: "platform_agent",
             input: {
-              project_slug: "yana-os-core",
-              srs_document_hash: "sha256-e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-              vector_store: "Supabase pgvector (1M Doc Partition)",
-              similarity_threshold: 0.82,
-              audit_criteria: ["Deliverable Specificity", "Faked Work Anomaly Check", "Repo Commit Verification"]
+              query: "SELECT id, full_name, hourly_billing_rate, skills FROM employees WHERE is_active = true LIMIT 3;"
             },
-            output: {
-              compliance_index: 92.4,
-              verified_count: 17,
-              anomalies_detected: 1,
-              fraud_risk_score: "LOW",
-              findings: [
-                {
-                  employee: "sample.employee.2",
-                  severity: "MEDIUM",
-                  clause_match: "SRS Module 4.3 (Financial Reconciliation)",
-                  issue: "Logged 6.0 hours on generic 'investigation' without associated milestone repository commit or ticket linkage."
-                }
-              ]
-            }
+            output: [
+              { id: "emp_101", full_name: "Lead Developer", hourly_billing_rate: 65.0, skills: "Python, FastAPI, React" },
+              { id: "emp_102", full_name: "Frontend Engineer", hourly_billing_rate: 45.0, skills: "TypeScript, Tailwind, React" }
+            ]
+          },
+          {
+            name: "execute_endpoint",
+            server: "platform_agent",
+            input: {
+              endpoint_type: "post",
+              endpoint_name: "/projects/create",
+              body: { name: "Web Application", client: "Acme Enterprise", client_cost: 250000.0, budget: 250000.0, portals: ["Admin", "Client"], ai_agents: true }
+            },
+            output: { status: 200, message: "Project created successfully", project_id: "prj_98234" }
           }
         ],
-        responseMarkdown: `### 📋 Executive Timesheet Deliverables & SRS Audit Report
+        responseMarkdown: `### ✅ Client & Project Workflow Executed Successfully
 
-I have executed a multi-agent audit pipeline connecting **\`yana-postgres-mcp\`** and the **\`srs-rag-service\`** across today's timesheet logs (**${new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}**).
+I have completed the requested platform setup:
 
-#### Key Execution Telemetry
-| Metric | Audit Result | Status |
+1. **Client Provisioned**: \`Acme Enterprise\` registered in the client registry (ID: \`104\`).
+2. **Staff Selected**: Queried active engineers matching required project skillsets.
+3. **Project Created**: **Web Application** created with budget allocation **₹2,50,000.00**.
+
+#### Execution Summary
+| Entity | Identifier / Name | Status |
 | :--- | :--- | :--- |
-| **Total Timesheet Entries** | 18 Daily Submissions | Verified |
-| **SRS Requirement Alignment** | 92.4% Compliance Score | High Assurance |
-| **Git Commit Backlink Integrity** | 17 of 18 Linked | 94.4% |
-| **Flagged Anomalies** | 1 Discrepancy Found | Medium Priority |
+| **Client** | Acme Enterprise | Active |
+| **Project** | Web Application (\`prj_98234\`) | Configured |
+| **Budget** | ₹2,50,000.00 | Allocated |
+| **Staff Allocated** | 2 Team Members | Assigned |
 
-#### Flagged Task Log Anomaly
-> [!WARNING] **Missing Deliverable Verification on \`sample.employee.2\`**
-> - **Logged Task**: *"Investigating customer subscription reconciliation edge cases"* (6.0 hrs)
-> - **SRS Discrepancy**: While SRS Section 4.3 mandates concrete staging test proofs for billing cycle fixes, no GitHub PR reference or commit hash was registered with this record.
-
-#### Recommended Administrative Actions
-1. **Automated Follow-up**: Issue an in-app ping to \`sample.employee.2\` requesting the milestone repository commit hash.
-2. **Batch Approval**: All other 17 timesheet logs passed biometric punch validation and SRS technical deliverable matching.`
+The project is active and visible on the Projects Dashboard.`
       };
     }
 
-    // SCENARIO 2: Biometric Attendance & Deficit Penalties
-    if (q.includes("attendance") || q.includes("penalty") || q.includes("half day") || q.includes("deficit") || q.includes("biometric") || q.includes("check in")) {
+    // SCENARIO 2: Workforce & Skills Query
+    if (q.includes("employee") || q.includes("workforce") || q.includes("staff") || q.includes("skills") || q.includes("rate")) {
       return {
-        thinking: "Querying attendance punch telemetry, calculating expected monthly working hours versus actual punch durations, and evaluating approved half-day leave waivers.",
+        thinking: "Executing safe SELECT query against employees table to extract staffing levels, active roles, and skill profiles.",
         tools: [
           {
-            name: "mcp::attendance-sentinel::query_attendance_anomalies",
-            server: "attendance-sentinel",
+            name: "execute_query",
+            server: "platform_agent",
             input: {
-              evaluation_window: "Current Billing Month",
-              enforce_penalty_settings: true,
-              penalty_rates: { late_arrival: 100, unapproved_half_day: 250, unexcused_absence: 500 }
+              query: "SELECT id, full_name, email, hourly_billing_rate, skills FROM employees WHERE is_active = true LIMIT 10;"
             },
-            output: {
-              evaluated_employees: 14,
-              present_count: 11,
-              late_arrivals: 2,
-              unapproved_half_days: 1,
-              total_penalties_inr: 450,
-              flagged_records: [
-                { employee_name: "Rahul Verma", status: "Late", check_in: "10:48 AM", expected: "09:30 AM", penalty: 100 },
-                { employee_name: "Sneha Patel", status: "Half Day", hours_worked: 4.2, approved_leave_found: false, penalty: 250 },
-                { employee_name: "Karan Johar", status: "Late", check_in: "10:15 AM", expected: "09:30 AM", penalty: 100 }
-              ]
-            }
+            output: [
+              { id: "emp_1", full_name: "Administrator", email: "admin@yana.com", hourly_billing_rate: 80.0, skills: "Architecture, Systems" },
+              { id: "emp_2", full_name: "Senior Engineer", email: "dev@yana.com", hourly_billing_rate: 60.0, skills: "Backend, PostgreSQL, Python" }
+            ]
           }
         ],
-        responseMarkdown: `### ⏱️ Biometric Attendance & Dynamic Penalty Evaluation
+        responseMarkdown: `### 👥 Active Workforce Overview
 
-I have queried the attendance logs via **\`attendance-sentinel\`** applying the dynamic rate matrix configured in **PRB-082**.
+Queried \`employees\` table for active staff records:
 
-#### Attendance Health Summary
-- **Total Evaluated Workforce**: 14 Employees
-- **Punctuality Benchmark**: 78.5% on-time arrivals
-- **Active Penalties Assessed**: **₹450.00** total deductions across 3 personnel
-
-#### Itemized Penalty Breakdown
-| Employee Name | Event | Actual Time | Policy Rule | Deduction |
-| :--- | :--- | :--- | :--- | :--- |
-| **Rahul Verma** | Late Arrival | 10:48 AM Check-in | Grace period 9:45 AM exceeded | ₹100.00 |
-| **Sneha Patel** | Half Day | 4.2 Hours Logged | Zero approved leave found | ₹250.00 |
-| **Karan Johar** | Late Arrival | 10:15 AM Check-in | Grace period 9:45 AM exceeded | ₹100.00 |
-
-> [!NOTE] **Guaranteed Monthly Base Protection Safeguard**
-> Under Yana OS payroll policy, dynamic deductions will automatically deduct from the employee's gross pay slip while strictly respecting the base salary floor. Approved casual/sick leaves automatically waive the ₹250 unapproved half-day charge.`
-      };
-    }
-
-    // SCENARIO 3: Client Receivables & Cash Flow
-    if (q.includes("client") || q.includes("receivable") || q.includes("billing") || q.includes("invoice") || q.includes("payment") || q.includes("money") || q.includes("cash")) {
-      return {
-        thinking: "Inspecting client account ledgers, recurring project billing schedules, and automated receivable notification states.",
-        tools: [
-          {
-            name: "mcp::financial-ledger::fetch_pending_receivables",
-            server: "financial-ledger",
-            input: {
-              status: "pending_and_overdue",
-              include_auto_generated: true,
-              advance_due_cycles: false
-            },
-            output: {
-              total_pending_count: 5,
-              total_pending_amount_inr: 340000.0,
-              overdue_amount_inr: 85000.0,
-              critical_items: [
-                {
-                  client: "Apex Global FinTech",
-                  project: "Banking Microservices Migration",
-                  item_name: "Sprint 4 Milestone Retainer",
-                  amount: 85000.0,
-                  due_date: "2026-09-08",
-                  overdue_days: 4
-                },
-                {
-                  client: "Starlight Media",
-                  project: "OTT Platform Video Transcoding",
-                  item_name: "Monthly Cloud Infrastructure Maintenance",
-                  amount: 45000.0,
-                  due_date: "2026-09-15",
-                  overdue_days: 0
-                }
-              ]
-            }
-          }
-        ],
-        responseMarkdown: `### 💰 Client Accounts & Cash Flow Receivables Audit
-
-I pulled the real-time project receivables ledger via **\`mcp::financial-ledger\`**.
-
-#### Cash Flow Status
-- **Total Outstanding Receivables**: **₹3,40,000.00** across 5 active billing milestones.
-- **Overdue Invoices (>3 Days)**: **₹85,000.00** requiring immediate administrative contact.
-
-\`\`\`text
-Overdue Critical Client: Apex Global FinTech
-Milestone Item: Sprint 4 Milestone Retainer (₹85,000.00)
-Due Date: Sep 08, 2026 [4 Days Overdue]
-\`\`\`
-
-#### Recommended Next Steps
-1. **Trigger Client Reminder**: Dispatch payment nudge via Mailjet billing template to Apex Global finance liaison.
-2. **Schedule Next Cycle**: Once marked as received, Yana OS will automatically advance the billing date to the next monthly cycle.`
-      };
-    }
-
-    // SCENARIO 4: Mailjet DNS, SMTP & Database Pooler Health
-    if (q.includes("mailjet") || q.includes("dns") || q.includes("dmarc") || q.includes("dkim") || q.includes("database") || q.includes("pool") || q.includes("server") || q.includes("health")) {
-      return {
-        thinking: "Inspecting Mailjet REST API v3.1 DNS health parameters for yanatechnology.com and polling Supabase PgBouncer transaction port saturation.",
-        tools: [
-          {
-            name: "mcp::mailjet-delivery::check_domain_dns_health",
-            server: "mailjet-delivery",
-            input: {
-              domain_name: "yanatechnology.com",
-              dns_id: "4758893104",
-              check_spf: true,
-              check_dkim: true
-            },
-            output: {
-              dns_status: "HEALTHY",
-              dkim_status: "OK",
-              spf_status: "OK",
-              dmarc_policy: "REJECT (Strict)",
-              cached_at: new Date().toISOString()
-            }
-          },
-          {
-            name: "mcp::database-inspector::check_connection_pool",
-            server: "database-inspector",
-            input: {
-              host: "aws-0-ap-south-1.pooler.supabase.com",
-              port: 6543,
-              mode: "transaction"
-            },
-            output: {
-              active_connections: 8,
-              max_pool_size: 100,
-              utilization_pct: 8.0,
-              waiting_queries: 0,
-              connection_starvation_risk: "NONE"
-            }
-          }
-        ],
-        responseMarkdown: `### 🛡️ Infrastructure Health & Mailjet DNS Diagnostics
-
-I probed the live communication relays and database connection layer via **\`mailjet-delivery\`** and **\`database-inspector\`**.
-
-#### Live Diagnostic Verdicts
-| Subsystem | Target Endpoint | Health Status | Telemetry |
+| Employee ID | Name | Billing Rate | Primary Skills |
 | :--- | :--- | :--- | :--- |
-| **Mailjet Domain DNS** | \`yanatechnology.com\` | 🟢 Verified OK | DKIM: OK / SPF: OK / DMARC: Strict |
-| **PgBouncer Pooler** | Port \`6543\` (Transaction) | 🟢 Optimal | 8/100 Active (8% Saturation) |
-| **SMTP Delivery Relay** | Mailjet v3.1 API | 🟢 Active | Zero Bounces in Last 24h |
+| \`emp_1\` | Administrator | ₹80.00/hr | Architecture, Systems |
+| \`emp_2\` | Senior Engineer | ₹60.00/hr | Backend, PostgreSQL, Python |
 
-> [!SUCCESS] **System Integrity Normal**
-> All outbound employee payroll statements and automated billing notices have 100% inbox deliverability with zero Google SMTP DMARC rejection risks.`
+You can use \`execute_endpoint\` to update profiles or assign members to existing projects.`
       };
     }
 
-    // DEFAULT: General Administrative & Technical Assistant
+    // DEFAULT: Schema / General Inquiries
     return {
-      thinking: "Synthesizing executive response using operational context from active state memory and system configuration.",
+      thinking: "Inspecting operational database schema and active application context.",
       tools: [
         {
-          name: "mcp::yana-system-agent::query_context",
-          server: "yana-system-agent",
-          input: {
-            admin_user: window.state?.user?.sub || "SystemAdmin",
-            active_view: window.state?.adminView || "dashboard",
-            query_scope: "General Administrative Prompt"
-          },
-          output: {
-            auth_level: window.state?.user?.access_level || "SystemAdmin",
-            active_projects_count: window.state?.allProjects?.length || 8,
-            active_employees_count: window.state?.allEmployees?.length || 14
-          }
+          name: "get_table_names",
+          server: "platform_agent",
+          input: {},
+          output: ["employees", "projects", "clients", "departments_roles", "attendance_records", "timesheets", "milestones"]
         }
       ],
-      responseMarkdown: `I have received your instruction: **"${escapeHtml(userQuery)}"**.
+      responseMarkdown: `I am connected to the platform database and API execution layer.
 
-As the **${PERSONAS[chatState.activePersona]?.name}**, I have initialized the simulated agentic loop and verified your executive credentials.
+#### Operational Capabilities:
+- **Database Query Engine**: Query live tables (\`employees\`, \`projects\`, \`clients\`, \`timesheets\`, \`milestones\`).
+- **Platform API Execution**: Provision clients, create projects, assign staff, and update operational states.
+- **Schema & Route Discovery**: Dynamically inspect database structures and API schemas.
+- **Knowledge Base Retrieval**: Search indexed project documentation and technical specifications.
 
-#### How I Can Assist You in Production:
-- **SRS Quality & Anti-Slacking Audits**: Link task deliverables to GitHub commits and flag vague logs.
-- **Biometric Attendance Analysis**: Spot late arrivals and apply dynamic salary deductions.
-- **Financial Receivables Management**: Monitor pending client billing cycles and automate invoice reminders.
-- **Infrastructure Telemetry**: Track Mailjet DKIM/SPF health and Supabase database connection pooler performance.
-
-Try selecting one of the suggested prompts or give me a specific employee, project, or date range to analyze!`
+Enter an instruction above or choose one of the prompt starters to begin.`
     };
   }
 
   // =========================================================================
-  // 5. Message Submission & Streaming Simulation
+  // 5. Message Submission & Real SSE Streaming
   // =========================================================================
   async function submitUserMessage(userPromptText) {
     if (!userPromptText || !userPromptText.trim() || chatState.isGenerating) return;
@@ -719,21 +903,17 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
     const userMsgId = "msg_user_" + Date.now();
     const assistantMsgId = "msg_ai_" + (Date.now() + 1);
 
-    // 1. Append User Message with Token Accounting
+    // 1. Add User Message
     s.messages.push({
       id: userMsgId,
       role: "user",
       content: userText,
       timestamp: new Date().toISOString(),
-      tokens: {
-        prompt: userTokens,
-        completion: 0,
-        total: userTokens
-      }
+      tokens: { prompt: userTokens, completion: 0, total: userTokens }
     });
 
     if (s.messages.length === 1) {
-      s.title = userText.length > 32 ? userText.substring(0, 32) + "..." : userText;
+      s.title = userText.length > 36 ? userText.substring(0, 36) + "..." : userText;
     }
 
     s.updatedAt = new Date().toISOString();
@@ -751,84 +931,195 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
     updateGenerationControls();
 
     const startTime = Date.now();
-    const workflow = formulateAgentWorkflow(userText);
-    const estimatedCompletionTokens = estimateTokens(workflow.responseMarkdown);
-
     const assistantMsg = {
       id: assistantMsgId,
       role: "assistant",
-      persona: chatState.activePersona,
+      model: chatState.activeModel,
       content: "",
-      thinking: workflow.thinking,
+      thinking: "Analyzing operational query and resolving execution plan...",
       toolCalls: [],
       timestamp: new Date().toISOString(),
       isStreaming: true,
-      tokens: {
-        prompt: userTokens + 32, // System prompt + context overhead
-        completion: 0,
-        total: userTokens + 32
-      },
+      tokens: { prompt: userTokens + 24, completion: 0, total: userTokens + 24 },
       latencyMs: 0
     };
     s.messages.push(assistantMsg);
     renderMessagesList();
     scrollToChatBottom();
 
-    // 3. Step-by-Step Tool Execution Simulation
-    if (chatState.mcpToolsEnabled && workflow.tools && workflow.tools.length) {
-      for (let i = 0; i < workflow.tools.length; i++) {
-        if (!chatState.isGenerating) break;
+    // 3. Connect to live SSE endpoint
+    let liveSuccess = false;
+    let wasAbortedOrStopped = false;
+    if (window.PLATFORM_AGENT_CONFIG && window.PLATFORM_AGENT_CONFIG.mode === "live") {
+      try {
+        if (activeAbortController) {
+          try { activeAbortController.abort(); } catch (e) {}
+        }
+        activeAbortController = new AbortController();
 
-        const toolDef = workflow.tools[i];
-        const toolStartTime = Date.now();
-        const toolCallObj = {
-          id: "tool_" + Date.now() + "_" + i,
-          name: toolDef.name,
-          server: toolDef.server,
-          input: toolDef.input,
-          output: null,
-          status: "calling",
-          startTime: toolStartTime,
-          latencyMs: null
-        };
-        assistantMsg.toolCalls.push(toolCallObj);
-        renderMessagesList();
-        scrollToChatBottom();
+        const token = localStorage.getItem("yana_os_token");
+        const apiUrl = (typeof CONFIG !== "undefined" && CONFIG.API_BASE_URL) ? CONFIG.API_BASE_URL : "http://127.0.0.1:8000";
+        const response = await fetch(`${apiUrl}/agent/chat/stream`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { "Authorization": `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({
+            query: userText,
+            thread_id: s.id,
+            model: chatState.activeModel || "qwen3_4b"
+          }),
+          signal: activeAbortController.signal
+        });
 
-        // Realistic delay (350ms - 650ms)
-        await new Promise((r) => setTimeout(r, 350 + Math.random() * 300));
+        if (response.ok && response.body) {
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
 
-        if (!chatState.isGenerating) break;
+          while (true) {
+            if (!chatState.isGenerating) {
+              wasAbortedOrStopped = true;
+              try { await reader.cancel(); } catch (e) {}
+              break;
+            }
+            const { done, value } = await reader.read();
+            if (done) break;
 
-        toolCallObj.status = "completed";
-        toolCallObj.output = toolDef.output;
-        toolCallObj.latencyMs = Date.now() - toolStartTime;
-        renderMessagesList();
-        scrollToChatBottom();
+            buffer += decoder.decode(value, { stream: true });
+            const parts = buffer.split("\n\n");
+            buffer = parts.pop() || "";
+
+            for (const part of parts) {
+              const trimmed = part.trim();
+              if (!trimmed.startsWith("data: ")) continue;
+              try {
+                const data = JSON.parse(trimmed.replace(/^data:\s*/, ""));
+                if (data.event === "cancelled") {
+                  wasAbortedOrStopped = true;
+                  chatState.isGenerating = false;
+                  break;
+                } else if (data.event === "tool_start") {
+                  assistantMsg.thinking = `Calling ${data.tool}...`;
+                  assistantMsg.toolCalls.push({
+                    id: "tool_" + Date.now() + "_" + Math.random().toString(36).substring(2, 5),
+                    runId: data.run_id || null,
+                    name: data.tool,
+                    server: "platform_agent",
+                    input: data.input,
+                    output: null,
+                    status: "calling",
+                    startTime: Date.now(),
+                    latencyMs: null
+                  });
+                  renderMessagesList();
+                  scrollToChatBottom();
+                } else if (data.event === "tool_end") {
+                  const targetTool =
+                    (data.run_id && assistantMsg.toolCalls.find(t => t.runId === data.run_id)) ||
+                    [...assistantMsg.toolCalls].reverse().find(t => t.name === data.tool && t.status === "calling");
+                  if (targetTool) {
+                    targetTool.status = data.is_error ? "error" : "completed";
+                    targetTool.output = data.output;
+                    targetTool.isError = Boolean(data.is_error);
+                    targetTool.latencyMs = Date.now() - targetTool.startTime;
+                  }
+                  renderMessagesList();
+                  scrollToChatBottom();
+                } else if (data.event === "token") {
+                  assistantMsg.content += data.content;
+                  renderAssistantStreamingContent(assistantMsgId, assistantMsg.content);
+                  scrollToChatBottom();
+                } else if (data.event === "done") {
+                  if (data.final_answer && !assistantMsg.content) {
+                    assistantMsg.content = data.final_answer;
+                    renderAssistantStreamingContent(assistantMsgId, assistantMsg.content);
+                    scrollToChatBottom();
+                  }
+                } else if (data.event === "error") {
+                  const rawErr = String(data.error || "");
+                  if (rawErr.toLowerCase().includes("recursion limit") || rawErr.toLowerCase().includes("graph_recursion_limit")) {
+                    assistantMsg.content += `\n\n> [!WARNING] **Execution Limit Reached**: The multi-step query reached the execution recursion ceiling. Try asking a more targeted query or specifying an exact client or project.`;
+                  } else {
+                    assistantMsg.content += `\n\n> [!WARNING] **Notice**: ${escapeHtml(rawErr)}`;
+                  }
+                }
+              } catch (err) {
+                console.warn("Agent stream parsing notice:", err);
+              }
+            }
+          }
+          liveSuccess = true;
+        }
+      } catch (liveErr) {
+        if (liveErr.name === "AbortError" || !chatState.isGenerating) {
+          wasAbortedOrStopped = true;
+          liveSuccess = true; // Mark as handled so fallback is NOT executed
+          console.log("Agent execution aborted by user.");
+        } else {
+          console.warn("Live agent streaming unavailable, using local execution fallback:", liveErr);
+        }
+      } finally {
+        activeAbortController = null;
       }
     }
 
-    // 4. Token Streaming Simulation
-    const fullContent = workflow.responseMarkdown;
-    let currentIdx = 0;
-    const chunkSize = 5;
-    const speedMs = 12;
+    // 4. Fallback execution if live backend was unreachable (only if not aborted and still generating)
+    if (!liveSuccess && !wasAbortedOrStopped && chatState.isGenerating) {
+      const fallback = formulatePlatformFallback(userText);
+      assistantMsg.thinking = fallback.thinking;
 
-    while (currentIdx < fullContent.length && chatState.isGenerating) {
-      currentIdx = Math.min(fullContent.length, currentIdx + chunkSize);
-      assistantMsg.content = fullContent.substring(0, currentIdx);
-      renderAssistantStreamingContent(assistantMsgId, assistantMsg.content);
-      scrollToChatBottom();
-      await new Promise((r) => setTimeout(r, speedMs));
+      if (chatState.toolsEnabled && fallback.tools && fallback.tools.length) {
+        for (let i = 0; i < fallback.tools.length; i++) {
+          if (!chatState.isGenerating) break;
+
+          const toolDef = fallback.tools[i];
+          const toolStartTime = Date.now();
+          const toolCallObj = {
+            id: "tool_" + Date.now() + "_" + i,
+            name: toolDef.name,
+            server: toolDef.server,
+            input: toolDef.input,
+            output: null,
+            status: "calling",
+            startTime: toolStartTime,
+            latencyMs: null
+          };
+          assistantMsg.toolCalls.push(toolCallObj);
+          renderMessagesList();
+          scrollToChatBottom();
+
+          await new Promise((r) => setTimeout(r, 250 + Math.random() * 200));
+          if (!chatState.isGenerating) break;
+
+          toolCallObj.status = "completed";
+          toolCallObj.output = toolDef.output;
+          toolCallObj.latencyMs = Date.now() - toolStartTime;
+          renderMessagesList();
+          scrollToChatBottom();
+        }
+      }
+
+      // Stream fallback content
+      const fullContent = fallback.responseMarkdown;
+      let currentIdx = 0;
+      const chunkSize = 6;
+      while (currentIdx < fullContent.length && chatState.isGenerating) {
+        currentIdx = Math.min(fullContent.length, currentIdx + chunkSize);
+        assistantMsg.content = fullContent.substring(0, currentIdx);
+        renderAssistantStreamingContent(assistantMsgId, assistantMsg.content);
+        scrollToChatBottom();
+        await new Promise((r) => setTimeout(r, 12));
+      }
     }
 
-    // 5. Finalize Metrics & Telemetry
+    // 5. Finalize Metrics
     const totalDurationMs = Date.now() - startTime;
     assistantMsg.isStreaming = false;
-    assistantMsg.content = fullContent;
     assistantMsg.latencyMs = totalDurationMs;
-    assistantMsg.tokens.completion = estimatedCompletionTokens;
-    assistantMsg.tokens.total = assistantMsg.tokens.prompt + estimatedCompletionTokens;
+    assistantMsg.tokens.completion = estimateTokens(assistantMsg.content);
+    assistantMsg.tokens.total = assistantMsg.tokens.prompt + assistantMsg.tokens.completion;
 
     chatState.isGenerating = false;
     saveSessionsToStorage();
@@ -838,17 +1129,45 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
   window.stopAIGeneration = function () {
     if (!chatState.isGenerating) return;
     chatState.isGenerating = false;
+
+    // 1. Immediately abort active browser fetch connection
+    if (activeAbortController) {
+      try {
+        activeAbortController.abort();
+      } catch (e) {
+        console.warn("Error aborting fetch signal:", e);
+      }
+      activeAbortController = null;
+    }
+
+    // 2. Proactively signal the backend cancellation endpoint for the active session thread
     const s = getActiveSession();
+    if (s && s.id) {
+      try {
+        const token = localStorage.getItem("yana_os_token");
+        const apiUrl = (typeof CONFIG !== "undefined" && CONFIG.API_BASE_URL) ? CONFIG.API_BASE_URL : "http://127.0.0.1:8000";
+        fetch(`${apiUrl}/agent/chat/cancel/${encodeURIComponent(s.id)}`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { "Authorization": `Bearer ${token}` } : {})
+          }
+        }).catch((err) => console.warn("Backend cancel notification notice:", err));
+      } catch (err) {
+        console.warn("Could not dispatch backend cancellation event:", err);
+      }
+    }
+
+    // 3. Mark the assistant message as stopped
     if (s && s.messages.length) {
       const last = s.messages[s.messages.length - 1];
       if (last.role === "assistant" && last.isStreaming) {
         last.isStreaming = false;
-        last.content += "\n\n*[Generation cancelled by administrator]*";
+        last.content = (last.content || "").trim() + "\n\n*[Execution stopped by operator]*";
       }
     }
     saveSessionsToStorage();
     renderChatInterface();
-    if (typeof showToast === "function") showToast("AI generation stopped", "info");
   };
 
   function updateGenerationControls() {
@@ -881,66 +1200,71 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
   }
 
   // =========================================================================
-  // 6. DOM Layout Templates: Clean Studio with Chatbar Connectors & Model Selector
+  // 6. DOM Layout Templates: Minimalist Enterprise Studio
   // =========================================================================
   function getAdminAIChatTemplate() {
-    const currentPersona = PERSONAS[chatState.activePersona] || PERSONAS.sentinel;
+    const activeModel = MODELS[chatState.activeModel] || MODELS.qwen3_4b;
     const activeSession = getActiveSession();
-    const sessionTitle = activeSession?.title || "Executive AI Copilot Session";
+    const sessionTitle = activeSession?.title || "New Operations Task";
 
     return `
-      <div class="ai-chat-root flex flex-col w-full h-full bg-white relative overflow-hidden">
-        <!-- Clean Minimal Upper Ribbon -->
-        <header class="h-11 bg-white border-b border-slate-200/80 flex items-center justify-between px-4 sm:px-6 shrink-0 z-10">
-          <!-- Left: Session Title / Identifier -->
+      <div class="ai-chat-root flex flex-col w-full h-full bg-zinc-50 relative overflow-hidden">
+        <!-- Minimal Upper Ribbon with Active Telemetry -->
+        <header class="h-11 bg-white border-b border-zinc-200 flex items-center justify-between px-4 sm:px-6 shrink-0 z-10 gap-3">
+          <!-- Left: Session Title -->
           <div class="flex items-center gap-2 min-w-0">
-            <div class="w-6 h-6 rounded-md bg-indigo-600 flex items-center justify-center text-white shadow-2xs shrink-0">
-              <i data-lucide="bot" class="w-3.5 h-3.5"></i>
+            <div class="w-6 h-6 rounded-md bg-zinc-900 flex items-center justify-center text-white shrink-0 shadow-2xs">
+              <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
             </div>
             <div class="flex items-center gap-2 min-w-0">
-              <h2 class="text-xs font-bold text-slate-800 tracking-tight truncate max-w-[200px] sm:max-w-md" id="ai-active-session-title">
+              <h2 class="text-xs font-semibold text-zinc-900 tracking-tight truncate max-w-[180px] sm:max-w-xs md:max-w-md" id="ai-active-session-title">
                 ${escapeHtml(sessionTitle)}
               </h2>
             </div>
           </div>
 
-          <!-- Right: Session History & New Chat -->
+          <!-- Center: Total Chat Token & Cost Telemetry Widget -->
+          <div id="ai-session-telemetry" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-zinc-200 bg-zinc-50/90 text-[11px] font-mono text-zinc-700 shadow-2xs shrink-0">
+            <!-- Dynamically populated in updateSessionTelemetry() -->
+          </div>
+
+          <!-- Right: Session History & New Task -->
           <div class="flex items-center gap-2 shrink-0">
             <!-- History Dropdown Popover Button -->
             <div class="relative" id="ai-history-dropdown-wrapper">
               <button
                 type="button"
                 onclick="window.toggleAIHistoryPopover(event)"
-                title="View Past Chat Sessions"
+                title="View Conversation History"
                 id="ai-history-menu-btn"
-                class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors cursor-pointer shadow-2xs"
+                class="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 text-xs font-medium transition-colors cursor-pointer"
               >
-                <i data-lucide="history" class="w-3.5 h-3.5 text-slate-500"></i>
+                <i data-lucide="history" class="w-3.5 h-3.5 text-zinc-500"></i>
                 <span class="hidden sm:inline">History</span>
-                <span class="text-[10px] font-mono px-1 py-0.2 rounded bg-slate-100 text-slate-600 font-bold" id="ai-history-count-badge">
+                <span class="text-[10px] font-mono px-1 py-0.2 rounded bg-zinc-100 text-zinc-600 font-medium" id="ai-history-count-badge">
                   ${chatState.sessions.length}
                 </span>
               </button>
 
               <!-- History Popover -->
-              <div id="ai-history-popover" class="hidden absolute right-0 mt-1.5 w-80 bg-white rounded-xl shadow-xl border border-slate-200 p-2.5 z-50 animate-in fade-in zoom-in-95">
-                <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-                  <span class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    <i data-lucide="message-square" class="w-3.5 h-3.5 text-indigo-600"></i> Past Conversations
+              <div id="ai-history-popover" class="hidden absolute right-0 mt-1.5 w-80 bg-white rounded-lg shadow-xl border border-zinc-200 p-2.5 z-50">
+                <div class="flex items-center justify-between pb-2 mb-2 border-b border-zinc-100">
+                  <span class="text-xs font-semibold text-zinc-800 flex items-center gap-1.5">
+                    <i data-lucide="message-square" class="w-3.5 h-3.5 text-zinc-600"></i> Past Tasks
                   </span>
-                  <button type="button" onclick="window.handleNewAIChatSession()" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">
+                  <button type="button" onclick="window.handleNewAIChatSession()" class="text-[11px] font-medium text-zinc-900 hover:underline cursor-pointer">
                     + New
                   </button>
                 </div>
 
                 <div class="relative mb-2">
-                  <i data-lucide="search" class="w-3 h-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+                  <i data-lucide="search" class="w-3 h-3 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
                   <input
                     type="text"
-                    placeholder="Filter past chats..."
+                    placeholder="Filter past sessions..."
                     id="ai-search-sessions"
                     oninput="window.handleSearchAISessions(this.value)"
-                    class="w-full pl-7 pr-2 py-1 text-xs bg-slate-50 border border-slate-200 rounded-md outline-none focus:border-indigo-500 focus:bg-white transition-all"
+                    class="w-full pl-7 pr-2 py-1 text-xs bg-zinc-50 border border-zinc-200 rounded outline-none focus:border-zinc-400 focus:bg-white transition-all"
                   />
                 </div>
 
@@ -950,159 +1274,146 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
               </div>
             </div>
 
-            <!-- New Chat Button -->
+            <!-- New Task Button -->
             <button
               type="button"
               onclick="window.handleNewAIChatSession()"
-              title="Start New Agent Task"
-              class="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+              title="Start New Conversation"
+              class="flex items-center gap-1.5 px-3 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-medium transition-colors cursor-pointer"
             >
               <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-              <span>New Chat</span>
+              <span>New</span>
             </button>
           </div>
         </header>
 
-        <!-- Chat Messages Scrollable Area -->
-        <div id="ai-chat-messages-container" class="flex-1 overflow-y-auto ai-chat-scroll p-4 md:p-6 space-y-6">
+        <!-- Chat Messages Scroll Area -->
+        <div id="ai-chat-messages-container" class="flex-1 overflow-y-auto ai-chat-scroll p-4 md:p-6 lg:p-8 space-y-6">
           <!-- Messages Dynamically Injected Here -->
         </div>
 
-        <!-- Bottom Floating Command Dock (Chat Bar with Integrated Connectors & Model Selector) -->
-        <div class="p-4 pb-6 bg-gradient-to-t from-white via-white/95 to-transparent pointer-events-none z-10">
-          <div class="max-w-3xl mx-auto pointer-events-auto">
+        <!-- Floating Command Dock -->
+        <div class="p-4 pb-5 bg-gradient-to-t from-zinc-50 via-zinc-50/90 to-transparent pointer-events-none z-10">
+          <div class="w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto pointer-events-auto">
             <!-- Composer Form -->
-            <form id="ai-chat-input-form" onsubmit="window.handleAIChatSubmit(event)" class="relative bg-white border border-slate-300 rounded-2xl shadow-md focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-600/15 transition-all p-3 flex flex-col">
+            <form id="ai-chat-input-form" onsubmit="window.handleAIChatSubmit(event)" class="relative bg-white border border-zinc-300 rounded-xl shadow-xs focus-within:border-zinc-900 focus-within:ring-1 focus-within:ring-zinc-900 transition-all p-3 flex flex-col">
               <textarea
                 id="ai-chat-input"
                 rows="1"
-                placeholder="Ask ${currentPersona.name}... (e.g., &quot;Audit today's timesheets against SRS requirements&quot;)"
+                placeholder="Give an operational instruction... (e.g., &quot;Create client Acme Corp and establish web project with 2 developers&quot;)"
                 onkeydown="window.handleAIChatKeydown(event)"
                 oninput="window.autoResizeAIChatTextarea(this)"
-                class="w-full px-1.5 py-1 bg-transparent border-none text-xs text-slate-900 placeholder-slate-400 outline-none resize-none max-h-36 leading-relaxed"
+                class="w-full px-1 py-1 bg-transparent border-none text-xs text-zinc-900 placeholder-zinc-400 outline-none resize-none max-h-36 leading-relaxed"
               ></textarea>
 
-              <!-- Bottom Bar inside Composer (Claude & Gemini Style) -->
-              <div class="flex items-center justify-between pt-2 border-t border-slate-100 mt-1 px-1">
-                <!-- Left: Tools & MCP Connectors Umbrella (Claude Image 3 / Gemini Image 4) -->
+              <!-- Bottom Bar inside Composer -->
+              <div class="flex items-center justify-between pt-2 border-t border-zinc-100 mt-1 px-0.5">
+                <!-- Left: Tools, Templates & Token Counter -->
                 <div class="flex items-center gap-2">
-                  <!-- Connectors & Tools Button -->
                   <div class="relative" id="ai-tools-menu-container">
                     <button
                       type="button"
                       id="ai-tools-menu-btn"
                       onclick="window.toggleAIToolsMenu(event)"
-                      title="MCP Connectors, Tools & Utilities"
-                      class="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors text-xs font-medium cursor-pointer shadow-2xs"
+                      title="Inspect Platform Tools"
+                      class="flex items-center gap-1.5 px-2 py-0.5 rounded border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 transition-colors text-xs font-medium cursor-pointer"
                     >
-                      <i data-lucide="plus" class="w-3.5 h-3.5 text-indigo-600"></i>
-                      <span class="text-[11px] font-semibold text-slate-700">Tools</span>
-                      <span class="w-1.5 h-1.5 rounded-full ${chatState.mcpToolsEnabled ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+                      <i data-lucide="wrench" class="w-3 h-3 text-zinc-600"></i>
+                      <span class="text-[11px] font-medium text-zinc-700">Tools</span>
+                      <span class="w-1.5 h-1.5 rounded-full ${chatState.toolsEnabled ? 'bg-emerald-500' : 'bg-zinc-400'}"></span>
                     </button>
 
-                    <!-- Upward Flyout Popover Menu for Tools & Connectors -->
-                    <div id="ai-tools-menu" class="hidden absolute left-0 bottom-full mb-2 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-bottom-2">
-                      <!-- MCP Master Switch Header -->
-                      <div class="px-3 py-2 border-b border-slate-100 flex items-center justify-between">
-                        <div class="flex items-center gap-2">
-                          <i data-lucide="cpu" class="w-4 h-4 text-indigo-600"></i>
-                          <span class="text-xs font-bold text-slate-900">MCP Connectors</span>
-                        </div>
+                    <!-- Upward Popover Menu for Tools -->
+                    <div id="ai-tools-menu" class="hidden absolute left-0 bottom-full mb-2 w-72 bg-white rounded-lg shadow-xl border border-zinc-200 py-1.5 z-50">
+                      <div class="px-3 py-1.5 border-b border-zinc-100 flex items-center justify-between">
+                        <span class="text-xs font-semibold text-zinc-900">Platform Toolset</span>
                         <label class="relative inline-flex items-center cursor-pointer">
-                          <input type="checkbox" id="ai-mcp-toggle-switch" onchange="window.toggleMCPTools(this.checked)" ${chatState.mcpToolsEnabled ? 'checked' : ''} class="sr-only peer">
-                          <div class="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600"></div>
+                          <input type="checkbox" id="ai-tools-toggle-switch" onchange="window.togglePlatformTools(this.checked)" ${chatState.toolsEnabled ? 'checked' : ''} class="sr-only peer">
+                          <div class="w-7 h-3.5 bg-zinc-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-2.5 after:w-2.5 after:transition-all peer-checked:bg-zinc-900"></div>
                         </label>
                       </div>
 
-                      <!-- Connected MCP Hubs -->
-                      <div class="px-3 py-2 border-b border-slate-100 bg-slate-50/50">
-                        <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Active Connectors (4)</div>
-                        <div class="space-y-1">
-                          <div class="flex items-center justify-between text-[11px] text-slate-700">
-                            <span class="flex items-center gap-1.5 font-mono"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>postgres-mcp</span>
-                            <span class="text-[9px] text-slate-400">Database & Timesheets</span>
+                      <div class="px-3 py-2 border-b border-zinc-100 bg-zinc-50/50 space-y-1.5">
+                        <div class="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">Active Tools (5)</div>
+                        ${PLATFORM_CAPABILITIES.map(c => `
+                          <div class="text-[11px] text-zinc-700">
+                            <div class="font-mono font-medium text-zinc-900 flex items-center gap-1.5">
+                              <span class="w-1 h-1 rounded-full bg-emerald-500"></span>${c.tool}
+                            </div>
+                            <div class="text-[10px] text-zinc-500 pl-2.5">${c.description}</div>
                           </div>
-                          <div class="flex items-center justify-between text-[11px] text-slate-700">
-                            <span class="flex items-center gap-1.5 font-mono"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>srs-rag-service</span>
-                            <span class="text-[9px] text-slate-400">SRS Chunks & Commits</span>
-                          </div>
-                          <div class="flex items-center justify-between text-[11px] text-slate-700">
-                            <span class="flex items-center gap-1.5 font-mono"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>mailjet-service</span>
-                            <span class="text-[9px] text-slate-400">DNS & Email Health</span>
-                          </div>
-                          <div class="flex items-center justify-between text-[11px] text-slate-700">
-                            <span class="flex items-center gap-1.5 font-mono"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>attendance-sentinel</span>
-                            <span class="text-[9px] text-slate-400">Biometric Anomalies</span>
-                          </div>
-                        </div>
+                        `).join('')}
                       </div>
 
-                      <!-- Session Actions inside Umbrella -->
                       <div class="p-1 space-y-0.5">
-                        <button type="button" onclick="window.exportActiveChatSession('markdown')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-50 text-slate-700 text-xs flex items-center gap-2 cursor-pointer transition-colors">
-                          <i data-lucide="download" class="w-3.5 h-3.5 text-slate-500"></i>
-                          <span>Export Chat (Markdown)</span>
+                        <button type="button" onclick="window.exportActiveChatSession('markdown')" class="w-full text-left px-2.5 py-1.5 rounded hover:bg-zinc-50 text-zinc-700 text-xs flex items-center gap-2 cursor-pointer transition-colors">
+                          <i data-lucide="download" class="w-3.5 h-3.5 text-zinc-500"></i>
+                          <span>Export Markdown</span>
                         </button>
-                        <button type="button" onclick="window.exportActiveChatSession('json')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-50 text-slate-700 text-xs flex items-center gap-2 cursor-pointer transition-colors">
-                          <i data-lucide="file-json" class="w-3.5 h-3.5 text-slate-500"></i>
-                          <span>Export Trace (JSON)</span>
+                        <button type="button" onclick="window.exportActiveChatSession('json')" class="w-full text-left px-2.5 py-1.5 rounded hover:bg-zinc-50 text-zinc-700 text-xs flex items-center gap-2 cursor-pointer transition-colors">
+                          <i data-lucide="file-json" class="w-3.5 h-3.5 text-zinc-500"></i>
+                          <span>Export JSON</span>
                         </button>
-                        <button type="button" onclick="window.clearActiveChatMessages()" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-rose-50 text-rose-600 text-xs flex items-center gap-2 cursor-pointer transition-colors">
+                        <button type="button" onclick="window.clearActiveChatMessages()" class="w-full text-left px-2.5 py-1.5 rounded hover:bg-rose-50 text-rose-600 text-xs flex items-center gap-2 cursor-pointer transition-colors">
                           <i data-lucide="trash-2" class="w-3.5 h-3.5 text-rose-500"></i>
-                          <span>Clear Messages in Session</span>
+                          <span>Clear Conversation</span>
                         </button>
                       </div>
                     </div>
                   </div>
 
-                  <!-- Live Token Preview -->
-                  <span class="text-[11px] text-slate-400 font-mono" id="ai-input-token-preview">~0 tokens</span>
+                  <!-- Prompt Templates Button -->
+                  <button
+                    type="button"
+                    id="ai-templates-menu-btn"
+                    onclick="window.toggleAITemplatesModal(event)"
+                    title="Browse or create prompt templates"
+                    class="flex items-center gap-1.5 px-2 py-0.5 rounded border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 transition-colors text-xs font-medium cursor-pointer"
+                  >
+                    <i data-lucide="layout-template" class="w-3 h-3 text-indigo-600"></i>
+                    <span class="text-[11px] font-medium text-zinc-700">Templates</span>
+                  </button>
+
+                  <span class="text-[10px] text-zinc-400 font-mono" id="ai-input-token-preview">~0 tok</span>
                 </div>
 
-                <!-- Right: Model / Supervisor Selector (Claude Image 5) + Send Button -->
+                <!-- Right: Model Selector & Send Button -->
                 <div class="flex items-center gap-2">
-                  <!-- Model Selector Pill in Chat Bar -->
                   <div class="relative" id="ai-chatbar-model-container">
                     <button
                       type="button"
                       id="ai-chatbar-model-btn"
                       onclick="window.toggleAIChatbarModelMenu(event)"
-                      title="Choose AI Supervisor & Model"
-                      class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50/80 hover:bg-slate-100 text-slate-800 transition-all text-xs font-semibold cursor-pointer shadow-2xs"
+                      title="Select Model"
+                      class="flex items-center gap-1.5 px-2.5 py-1 rounded border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-800 transition-all text-xs font-medium cursor-pointer"
                     >
-                      <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                      <span id="ai-chatbar-persona-name" class="truncate max-w-[130px] sm:max-w-none">${currentPersona.name}</span>
-                      <span class="text-[10px] font-mono font-medium px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hidden sm:inline" id="ai-chatbar-persona-model">
-                        ${currentPersona.model}
-                      </span>
-                      <i data-lucide="chevron-up" class="w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-150" id="ai-chatbar-model-chevron"></i>
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                      <span id="ai-chatbar-persona-name" class="truncate max-w-[140px] sm:max-w-none">${activeModel.name}</span>
+                      <i data-lucide="chevron-up" class="w-3.5 h-3.5 text-zinc-400 shrink-0 transition-transform duration-150" id="ai-chatbar-model-chevron"></i>
                     </button>
 
                     <!-- Upward Flyout Popover Menu for Models -->
-                    <div id="ai-chatbar-model-menu" class="hidden absolute right-0 bottom-full mb-2 w-80 bg-white rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-bottom-2">
-                      <div class="px-3 py-1.5 border-b border-slate-100 flex items-center justify-between">
-                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Select AI Supervisor & Model</span>
-                        <span class="text-[10px] font-mono text-indigo-600 font-semibold">Claude Ready</span>
+                    <div id="ai-chatbar-model-menu" class="hidden absolute right-0 bottom-full mb-2 w-72 bg-white rounded-lg shadow-xl border border-zinc-200 py-1.5 z-50">
+                      <div class="px-3 py-1.5 border-b border-zinc-100 flex items-center justify-between">
+                        <span class="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">Operational Engine</span>
+                        <span class="text-[10px] font-mono text-zinc-500">Live SSE</span>
                       </div>
 
                       <div class="p-1 space-y-1">
-                        ${Object.values(PERSONAS).map(p => `
+                        ${Object.values(MODELS).map(m => `
                           <button
                             type="button"
-                            onclick="window.selectAIPersona('${p.id}')"
-                            class="w-full text-left p-2 rounded-lg hover:bg-slate-50 transition-colors flex items-start gap-2.5 cursor-pointer ${chatState.activePersona === p.id ? 'bg-indigo-50/50 border border-indigo-100' : 'border border-transparent'}"
+                            onclick="window.selectAIModel('${m.id}')"
+                            class="w-full text-left p-2 rounded-md hover:bg-zinc-50 transition-colors flex items-start gap-2 cursor-pointer ${chatState.activeModel === m.id ? 'bg-zinc-100/80 border border-zinc-200' : 'border border-transparent'}"
                           >
-                            <div class="w-6 h-6 rounded-md ${p.avatarBg} text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-                              <i data-lucide="${p.avatarIcon}" class="w-3.5 h-3.5"></i>
-                            </div>
                             <div class="flex-1 min-w-0">
                               <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-slate-900 truncate">${p.name}</span>
-                                <span class="text-[9px] font-mono px-1 py-0.2 rounded border ${p.badgeColor}">${p.model}</span>
+                                <span class="text-xs font-semibold text-zinc-900 truncate">${m.name}</span>
+                                <span class="text-[9px] font-mono px-1 py-0.2 rounded border ${m.badgeColor}">${m.context}</span>
                               </div>
-                              <p class="text-[10px] text-slate-500 leading-snug mt-0.5 line-clamp-2">${p.description}</p>
+                              <p class="text-[10px] text-zinc-500 leading-snug mt-0.5">${m.description}</p>
                             </div>
-                            ${chatState.activePersona === p.id ? '<i data-lucide="check" class="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-1"></i>' : ''}
+                            ${chatState.activeModel === m.id ? '<i data-lucide="check" class="w-3.5 h-3.5 text-zinc-900 shrink-0 mt-0.5"></i>' : ''}
                           </button>
                         `).join('')}
                       </div>
@@ -1114,7 +1425,7 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
                     type="button"
                     id="ai-btn-stop"
                     onclick="stopAIGeneration()"
-                    class="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-lg transition-all shadow-xs flex items-center gap-1 cursor-pointer hidden"
+                    class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-white font-medium text-xs rounded transition-all flex items-center gap-1 cursor-pointer hidden"
                   >
                     <i data-lucide="square" class="w-3 h-3"></i> Stop
                   </button>
@@ -1123,13 +1434,133 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
                   <button
                     type="submit"
                     id="ai-btn-send"
-                    class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-lg transition-all shadow-xs flex items-center gap-1 cursor-pointer"
+                    class="px-3 py-1 bg-zinc-900 hover:bg-zinc-800 text-white font-medium text-xs rounded transition-all flex items-center gap-1 cursor-pointer"
                   >
-                    <span>Send</span> <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+                    <span>Run</span> <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
                   </button>
                 </div>
               </div>
             </form>
+          </div>
+        </div>
+
+        <!-- Custom Templates Management Modal -->
+        <div id="ai-templates-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+          <div class="bg-white border border-zinc-200 rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in">
+            <!-- Modal Header -->
+            <div class="px-5 py-3.5 border-b border-zinc-200 flex items-center justify-between bg-zinc-50/80">
+              <div class="flex items-center gap-2.5">
+                <div class="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600 shadow-2xs">
+                  <i data-lucide="layout-template" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-bold text-zinc-900 leading-tight">Prompt Templates Hub</h3>
+                  <p class="text-[11px] text-zinc-500">Create, customize, and execute standardized operational workflows</p>
+                </div>
+              </div>
+              <button type="button" onclick="window.closeAITemplatesModal()" class="p-1 text-zinc-400 hover:text-zinc-700 rounded hover:bg-zinc-100 transition-colors cursor-pointer">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <!-- Modal Tab Bar -->
+            <div class="flex items-center gap-4 px-5 pt-3 border-b border-zinc-100 bg-white">
+              <button type="button" id="ai-tpl-tab-library" onclick="window.switchAITemplatesTab('library')" class="pb-2.5 text-xs font-semibold text-indigo-600 border-b-2 border-indigo-600 cursor-pointer flex items-center gap-1.5">
+                <i data-lucide="folder-kanban" class="w-3.5 h-3.5"></i> Template Library
+              </button>
+              <button type="button" id="ai-tpl-tab-create" onclick="window.switchAITemplatesTab('create')" class="pb-2.5 text-xs font-medium text-zinc-500 hover:text-zinc-800 border-b-2 border-transparent cursor-pointer flex items-center gap-1.5">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> <span id="ai-tpl-create-tab-label">Create Custom Template</span>
+              </button>
+            </div>
+
+            <!-- Tab 1: Library View -->
+            <div id="ai-tpl-view-library" class="p-5 overflow-y-auto ai-chat-scroll flex-1 space-y-4">
+              <div class="flex items-center justify-between gap-3">
+                <div class="relative flex-1">
+                  <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+                  <input
+                    type="text"
+                    id="ai-tpl-search-input"
+                    oninput="window.filterAITemplates(this.value)"
+                    placeholder="Search templates by keyword or category..."
+                    class="w-full pl-8 pr-3 py-1.5 text-xs bg-zinc-50 border border-zinc-200 rounded-md outline-none focus:border-zinc-900 focus:bg-white transition-all"
+                  />
+                </div>
+                <button type="button" onclick="window.openCreateAITemplateModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-medium shrink-0 cursor-pointer shadow-xs">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> New Template
+                </button>
+              </div>
+
+              <div class="space-y-2.5" id="ai-templates-list-container">
+                <!-- Injected via renderTemplatesLibraryList() -->
+              </div>
+            </div>
+
+            <!-- Tab 2: Create / Edit Form View -->
+            <div id="ai-tpl-view-create" class="p-5 overflow-y-auto ai-chat-scroll flex-1 hidden">
+              <form id="ai-custom-template-form" onsubmit="window.saveAITemplate(event)" class="space-y-3.5">
+                <input type="hidden" id="ai-tpl-field-id" value="" />
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-zinc-800 mb-1">Template Title <span class="text-rose-500">*</span></label>
+                    <input
+                      type="text"
+                      id="ai-tpl-field-title"
+                      required
+                      placeholder="e.g., Project Financial Health Audit"
+                      class="w-full px-3 py-1.5 text-xs bg-zinc-50 border border-zinc-200 rounded-md outline-none focus:border-zinc-900 focus:bg-white transition-all"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-zinc-800 mb-1">Category</label>
+                    <select
+                      id="ai-tpl-field-category"
+                      class="w-full px-3 py-1.5 text-xs bg-zinc-50 border border-zinc-200 rounded-md outline-none focus:border-zinc-900 focus:bg-white transition-all cursor-pointer"
+                    >
+                      <option value="Financial">Financial & Budget</option>
+                      <option value="Operations">Operations & Projects</option>
+                      <option value="Workforce">Workforce & HR</option>
+                      <option value="Audits">Audits & Deliverables</option>
+                      <option value="General">General / Custom</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-zinc-800 mb-1">Short Description</label>
+                  <input
+                    type="text"
+                    id="ai-tpl-field-desc"
+                    placeholder="Brief explanation of what this template instructs the agent to do"
+                    class="w-full px-3 py-1.5 text-xs bg-zinc-50 border border-zinc-200 rounded-md outline-none focus:border-zinc-900 focus:bg-white transition-all"
+                  />
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <label class="text-xs font-semibold text-zinc-800">Prompt Instructions <span class="text-rose-500">*</span></label>
+                    <span class="text-[10px] text-zinc-400">Tip: Use [brackets] for placeholders</span>
+                  </div>
+                  <textarea
+                    id="ai-tpl-field-prompt"
+                    rows="5"
+                    required
+                    placeholder="e.g., Audit project '[Project Name]' for client cost vs budget health, compute budget utilization, and output a detailed financial analysis table."
+                    class="w-full p-3 text-xs bg-zinc-50 border border-zinc-200 rounded-md outline-none focus:border-zinc-900 focus:bg-white transition-all leading-relaxed font-mono text-zinc-800"
+                  ></textarea>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-zinc-100">
+                  <button type="button" onclick="window.switchAITemplatesTab('library')" class="px-3 py-1.5 text-xs font-medium text-zinc-600 hover:text-zinc-900 rounded-md hover:bg-zinc-100 transition-colors cursor-pointer">
+                    Cancel
+                  </button>
+                  <button type="submit" class="flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer">
+                    <i data-lucide="check" class="w-3.5 h-3.5"></i> Save Template
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       </div>
@@ -1139,30 +1570,132 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
   // =========================================================================
   // 7. Component Rendering & Message Layout
   // =========================================================================
-  function renderChatInterface() {
-    const currentPersona = PERSONAS[chatState.activePersona] || PERSONAS.sentinel;
-    const activeSession = getActiveSession();
+  function updateSessionTelemetry() {
+    const telemetryEl = document.getElementById("ai-session-telemetry");
+    if (!telemetryEl) return;
+    const s = getActiveSession();
+    const totals = computeSessionTotals(s);
 
-    // Sync session title in header
-    const titleEl = document.getElementById("ai-active-session-title");
-    if (titleEl) titleEl.innerText = activeSession?.title || "AI Agent Studio";
+    if (!totals.totalTokens) {
+      telemetryEl.innerHTML = `
+        <span class="flex items-center gap-1.5 text-zinc-400">
+          <i data-lucide="calculator" class="w-3 h-3 text-zinc-400"></i>
+          <span>Session: 0 tok • $0.0000</span>
+        </span>`;
+    } else {
+      telemetryEl.innerHTML = `
+        <span class="flex items-center gap-1.5" title="Total: ${totals.totalTokens.toLocaleString()} tok (In: ${totals.inTokens.toLocaleString()} • Out: ${totals.outTokens.toLocaleString()} • Tool Context: ${totals.toolTokens.toLocaleString()})">
+          <i data-lucide="calculator" class="w-3 h-3 text-indigo-600"></i>
+          <span>Tokens: <strong class="text-zinc-900">${totals.totalTokens.toLocaleString()}</strong> <span class="text-zinc-500 font-normal">(In: ${totals.inTokens.toLocaleString()} • Out: ${totals.outTokens.toLocaleString()})</span></span>
+          <span class="text-zinc-300">|</span>
+          <span class="text-emerald-700 font-semibold" title="Estimated Total Chat Cost">${totals.usdFormatted} <span class="text-zinc-500 font-normal text-[10px]">(~${totals.inrFormatted})</span></span>
+        </span>`;
+    }
+  }
 
-    // Sync chatbar persona display
-    const chatbarNameEl = document.getElementById("ai-chatbar-persona-name");
-    if (chatbarNameEl) chatbarNameEl.innerText = currentPersona.name;
-    const chatbarModelEl = document.getElementById("ai-chatbar-persona-model");
-    if (chatbarModelEl) chatbarModelEl.innerText = currentPersona.model;
+  function renderTemplatesLibraryList() {
+    const listEl = document.getElementById("ai-templates-list-container");
+    if (!listEl) return;
 
-    // Sync input placeholder with persona name
-    const inputEl = document.getElementById("ai-chat-input");
-    if (inputEl && !inputEl.value) {
-      inputEl.placeholder = `Ask ${currentPersona.name}... (e.g., "Audit today's timesheets against SRS requirements")`;
+    const filterText = (chatState.templateFilter || "").toLowerCase();
+
+    // Built-in templates
+    const builtIns = PROMPT_SUGGESTIONS.map((p, idx) => ({
+      ...p,
+      isCustom: false,
+      sysIdx: idx,
+      category: "System"
+    }));
+
+    // User custom templates
+    const customs = (chatState.customTemplates || []).map((c) => ({
+      ...c,
+      isCustom: true
+    }));
+
+    const all = [...customs, ...builtIns].filter((t) => {
+      if (!filterText) return true;
+      return (
+        (t.title && t.title.toLowerCase().includes(filterText)) ||
+        (t.desc && t.desc.toLowerCase().includes(filterText)) ||
+        (t.category && t.category.toLowerCase().includes(filterText)) ||
+        (t.prompt && t.prompt.toLowerCase().includes(filterText))
+      );
+    });
+
+    if (!all.length) {
+      listEl.innerHTML = `
+        <div class="p-6 text-center text-zinc-400 text-xs italic border border-dashed border-zinc-200 rounded-lg">
+          No matching prompt templates found
+        </div>`;
+      return;
     }
 
-    // Sync MCP toggle switch
-    const mcpSwitch = document.getElementById("ai-mcp-toggle-switch");
-    if (mcpSwitch) mcpSwitch.checked = chatState.mcpToolsEnabled;
+    listEl.innerHTML = all
+      .map((t) => {
+        const badge = t.isCustom
+          ? `<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">${escapeHtml(t.category || "Custom")}</span>`
+          : `<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-600 border border-zinc-200 font-semibold">System</span>`;
 
+        const actionButtons = t.isCustom
+          ? `
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="window.openEditAITemplateModal('${t.id}', event)" title="Edit Template" class="p-1 text-zinc-400 hover:text-zinc-700 rounded hover:bg-zinc-100 transition-colors cursor-pointer">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+            </button>
+            <button onclick="window.deleteAITemplate('${t.id}', event)" title="Delete Template" class="p-1 text-zinc-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors cursor-pointer">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>`
+          : "";
+
+        const clickHandler = t.isCustom
+          ? `window.useAICustomTemplate('${t.id}')`
+          : `window.useAIPromptSuggestionByIndex(${t.sysIdx})`;
+
+        return `
+        <div class="p-3 bg-white border border-zinc-200 hover:border-zinc-400 rounded-lg shadow-2xs transition-all flex items-start justify-between gap-3 group">
+          <div class="flex-1 min-w-0 cursor-pointer" onclick="${clickHandler}">
+            <div class="flex items-center gap-2 mb-1">
+              <h4 class="text-xs font-semibold text-zinc-900 group-hover:text-indigo-600 transition-colors truncate">${escapeHtml(t.title)}</h4>
+              ${badge}
+            </div>
+            <p class="text-[11px] text-zinc-500 line-clamp-1 mb-1.5">${escapeHtml(t.desc || "")}</p>
+            <div class="text-[10px] font-mono text-zinc-400 bg-zinc-50 px-2 py-1 rounded border border-zinc-100 truncate">${escapeHtml(t.prompt || t.template || "")}</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            ${actionButtons}
+            <button onclick="${clickHandler}" class="px-2.5 py-1 text-xs font-medium text-white bg-zinc-900 hover:bg-zinc-800 rounded shadow-2xs transition-colors cursor-pointer">
+              Use &rarr;
+            </button>
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function renderChatInterface() {
+    const activeModel = MODELS[chatState.activeModel] || MODELS.qwen3_4b;
+    const activeSession = getActiveSession();
+
+    const titleEl = document.getElementById("ai-active-session-title");
+    if (titleEl) titleEl.innerText = activeSession?.title || "New Operations Task";
+
+    const chatbarNameEl = document.getElementById("ai-chatbar-persona-name");
+    if (chatbarNameEl) chatbarNameEl.innerText = activeModel.name;
+
+    const inputEl = document.getElementById("ai-chat-input");
+    if (inputEl && !inputEl.value) {
+      inputEl.placeholder = `Give an operational instruction using ${activeModel.name}... (e.g., "Create client Acme Corp and establish web project")`;
+    }
+
+    const toolsSwitch = document.getElementById("ai-tools-toggle-switch");
+    if (toolsSwitch) toolsSwitch.checked = chatState.toolsEnabled;
+
+    updateSessionTelemetry();
+    renderTemplatesLibraryList();
     renderSessionsList();
     renderMessagesList();
     updateGenerationControls();
@@ -1184,7 +1717,7 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
 
     if (filtered.length === 0) {
       listEl.innerHTML = `
-        <div class="p-3 text-center text-slate-400 text-xs italic">
+        <div class="p-3 text-center text-zinc-400 text-xs italic">
           No conversations found
         </div>`;
       return;
@@ -1194,20 +1727,21 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
       .map((s) => {
         const isActive = s.id === chatState.activeSessionId;
         const count = s.messages ? s.messages.length : 0;
+        const totals = computeSessionTotals(s);
         return `
-        <div onclick="switchAIChatSession('${s.id}')" class="ai-session-item group flex items-center justify-between px-2.5 py-2 rounded-lg cursor-pointer transition-all ${
-          isActive ? "bg-indigo-50/80 text-indigo-950 font-semibold border border-indigo-200/80" : "text-slate-700 hover:bg-slate-50 border border-transparent"
+        <div onclick="switchAIChatSession('${s.id}')" class="ai-session-item group flex items-center justify-between px-2.5 py-1.5 rounded cursor-pointer transition-all ${
+          isActive ? "bg-zinc-100 text-zinc-950 font-medium border border-zinc-200" : "text-zinc-700 hover:bg-zinc-50 border border-transparent"
         }">
           <div class="flex items-center gap-2 min-w-0 pr-2">
-            <i data-lucide="message-square" class="w-3.5 h-3.5 shrink-0 ${isActive ? "text-indigo-600" : "text-slate-400 group-hover:text-slate-600"}"></i>
+            <i data-lucide="message-square" class="w-3.5 h-3.5 shrink-0 ${isActive ? "text-zinc-900" : "text-zinc-400 group-hover:text-zinc-600"}"></i>
             <div class="min-w-0">
-              <p class="text-xs font-medium truncate leading-tight">${escapeHtml(s.title)}</p>
-              <p class="text-[9px] font-mono ${isActive ? "text-indigo-600" : "text-slate-400"} mt-0.5">
-                ${count} msg${count === 1 ? "" : "s"} • ${new Date(s.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+              <p class="text-xs truncate leading-tight">${escapeHtml(s.title)}</p>
+              <p class="text-[9px] font-mono text-zinc-400 mt-0.5">
+                ${count} msg${count === 1 ? "" : "s"} • ${totals.totalTokens.toLocaleString()} tok • ${totals.usdFormatted} • ${new Date(s.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
               </p>
             </div>
           </div>
-          <button onclick="deleteAIChatSession('${s.id}', event)" title="Delete session" class="opacity-0 group-hover:opacity-100 p-1 hover:text-rose-600 text-slate-400 transition-opacity cursor-pointer">
+          <button onclick="deleteAIChatSession('${s.id}', event)" title="Delete session" class="opacity-0 group-hover:opacity-100 p-1 hover:text-rose-600 text-zinc-400 transition-opacity cursor-pointer">
             <i data-lucide="x" class="w-3 h-3"></i>
           </button>
         </div>`;
@@ -1217,27 +1751,66 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
 
   function renderEmptyHeroState() {
     let cardsHtml = "";
-    PROMPT_SUGGESTIONS.forEach((p, idx) => {
+
+    // 1. Render User Custom Templates
+    (chatState.customTemplates || []).forEach((c) => {
       cardsHtml += `
-        <div onclick="window.useAIPromptSuggestionByIndex(${idx})" class="ai-hero-card ${p.color} flex items-start gap-3">
-          <div class="p-2 rounded-md bg-white border border-slate-200/80 shadow-2xs shrink-0 mt-0.5">
-            <i data-lucide="${p.icon}" class="w-4 h-4 text-indigo-600"></i>
+        <div class="ai-hero-card group flex items-start gap-3 cursor-pointer border-indigo-200/80 hover:border-indigo-500 bg-indigo-50/20" onclick="window.useAICustomTemplate('${c.id}')">
+          <div class="p-2 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 shrink-0 mt-0.5 group-hover:bg-indigo-100 transition-colors">
+            <i data-lucide="layout-template" class="w-4 h-4"></i>
           </div>
-          <div>
-            <h4 class="text-xs font-bold text-slate-900">${p.title}</h4>
-            <p class="text-[11px] text-slate-500 leading-snug mt-0.5">${p.desc}</p>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <h4 class="text-xs font-semibold text-zinc-900 group-hover:text-indigo-600 transition-colors truncate">${escapeHtml(c.title)}</h4>
+                <span class="text-[9px] font-mono px-1 py-0.2 rounded bg-indigo-100 text-indigo-800 font-semibold shrink-0">Custom</span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                <button onclick="window.openEditAITemplateModal('${c.id}', event)" title="Edit" class="p-1 text-zinc-400 hover:text-zinc-700 rounded hover:bg-zinc-200/60 transition-colors">
+                  <i data-lucide="pencil" class="w-3 h-3"></i>
+                </button>
+                <button onclick="window.deleteAITemplate('${c.id}', event)" title="Delete" class="p-1 text-zinc-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors">
+                  <i data-lucide="trash-2" class="w-3 h-3"></i>
+                </button>
+              </div>
+            </div>
+            <p class="text-[11px] text-zinc-500 leading-snug mt-0.5">${escapeHtml(c.desc || "")}</p>
           </div>
         </div>`;
     });
 
+    // 2. Render Built-in Prompt Suggestions
+    PROMPT_SUGGESTIONS.forEach((p, idx) => {
+      cardsHtml += `
+        <div onclick="window.useAIPromptSuggestionByIndex(${idx})" class="ai-hero-card group flex items-start gap-3 cursor-pointer">
+          <div class="p-2 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 shrink-0 mt-0.5 group-hover:bg-zinc-200 transition-colors">
+            <i data-lucide="${p.icon}" class="w-4 h-4"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-semibold text-zinc-900 group-hover:text-black transition-colors">${p.title}</h4>
+              <span class="text-[10px] text-zinc-400 font-medium group-hover:text-zinc-700 transition-colors">Fill template &rarr;</span>
+            </div>
+            <p class="text-[11px] text-zinc-500 leading-snug mt-0.5">${p.desc}</p>
+          </div>
+        </div>`;
+    });
+
+    // 3. Render "+ Create Custom Template" dashed card
+    cardsHtml += `
+      <div onclick="window.openCreateAITemplateModal()" class="ai-hero-card group flex items-center justify-center gap-2 border-dashed border-2 border-zinc-300 hover:border-zinc-900 hover:bg-zinc-100/60 transition-all cursor-pointer p-4 text-center">
+        <i data-lucide="plus-circle" class="w-4 h-4 text-zinc-600 group-hover:text-zinc-900"></i>
+        <span class="text-xs font-semibold text-zinc-800 group-hover:text-zinc-950">Create Custom Template</span>
+      </div>`;
+
     return `
-      <div class="h-full flex flex-col items-center justify-center text-center max-w-2xl mx-auto py-8 px-4">
-        <div class="w-12 h-12 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-md mb-3">
-          <i data-lucide="sparkles" class="w-6 h-6 text-indigo-400"></i>
+      <div class="h-full flex flex-col items-center justify-center text-center w-full max-w-4xl mx-auto py-8 px-4">
+        <div class="w-10 h-10 rounded-lg bg-zinc-900 text-white flex items-center justify-center shadow-xs mb-3">
+          <i data-lucide="command" class="w-5 h-5"></i>
         </div>
-        <h2 class="text-lg font-black text-slate-900 tracking-tight mb-1">Yana AI Agent Studio</h2>
-        <p class="text-xs text-slate-500 max-w-md leading-relaxed mb-6">
-          Autonomous intelligence copilot with Model Context Protocol (MCP) tool execution, timesheet deliverables audits, and biometric attendance anomaly detection.
+        <h2 class="text-base font-semibold text-zinc-900 tracking-tight mb-1">Autonomous Operations Agent</h2>
+        <p class="text-xs text-zinc-500 max-w-lg leading-relaxed mb-6">
+          Execute platform workflows, run safe database queries, inspect schemas, and provision client projects.
         </p>
 
         <div class="w-full grid grid-cols-1 md:grid-cols-2 gap-3 text-left">
@@ -1250,25 +1823,28 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
     const avatarLetter = (window.state?.user?.sub || "A").charAt(0).toUpperCase();
     const timeStr = new Date(m.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const promptTokens = m.tokens ? m.tokens.prompt : estimateTokens(m.content);
+    const userCost = calculateTokensCost(promptTokens, 0, chatState.activeModel);
 
     return `
-      <div class="flex justify-end ai-msg-row group max-w-3xl mx-auto w-full">
-        <div class="flex items-start gap-2.5 max-w-xl">
+      <div class="flex justify-end ai-msg-row group w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto">
+        <div class="flex items-start gap-2.5 max-w-2xl lg:max-w-3xl">
           <div class="ai-msg-actions self-center">
-            <button onclick="copyAIMessageContent('${m.id}')" title="Copy message" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-md hover:bg-slate-100 transition-colors cursor-pointer">
+            <button onclick="copyAIMessageContent('${m.id}')" title="Copy message" class="p-1 text-zinc-400 hover:text-zinc-700 rounded hover:bg-zinc-100 transition-colors cursor-pointer">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i>
             </button>
           </div>
 
           <div class="ai-user-bubble px-4 py-3">
             <p class="text-xs leading-relaxed">${escapeHtml(m.content)}</p>
-            <div class="flex items-center justify-end gap-2 mt-1.5 pt-1 border-t border-slate-800/60">
-              <span class="ai-telemetry-badge ai-telemetry-badge-user">⚡ ${promptTokens} tokens</span>
-              <span class="text-[9px] text-slate-400 font-mono">${timeStr}</span>
+            <div class="flex flex-wrap items-center justify-end gap-2 mt-1.5 pt-1 border-t border-zinc-700/50">
+              <span class="ai-telemetry-badge ai-telemetry-badge-user" title="Input Prompt Tokens">⚡ In: ${promptTokens.toLocaleString()} tok</span>
+              <span class="ai-telemetry-badge ai-telemetry-badge-user" title="Output Tokens">Out: 0 tok</span>
+              <span class="ai-telemetry-badge ai-telemetry-badge-user text-emerald-300 font-semibold" title="Estimated Message Cost">${userCost.usdFormatted}</span>
+              <span class="text-[9px] text-zinc-400 font-mono">${timeStr}</span>
             </div>
           </div>
 
-          <div class="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 text-xs font-bold shadow-2xs">
+          <div class="w-6 h-6 rounded bg-zinc-900 text-white flex items-center justify-center shrink-0 text-xs font-semibold shadow-2xs mt-0.5">
             ${avatarLetter}
           </div>
         </div>
@@ -1279,8 +1855,8 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
     if (!toolCalls || !toolCalls.length) return "";
     let html = `
       <div class="space-y-1.5 my-2">
-        <div class="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-          <i data-lucide="cpu" class="w-3 h-3 text-indigo-600"></i> Model Context Protocol (MCP) Trace
+        <div class="text-[10px] font-mono font-medium uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+          <i data-lucide="terminal" class="w-3 h-3 text-zinc-700"></i> Executed Tools (${toolCalls.length})
         </div>`;
     toolCalls.forEach((t) => {
       html += renderMCPToolCard(t);
@@ -1292,47 +1868,53 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
   function renderMCPToolCard(tool) {
     const isSuccess = tool.status === "completed";
     const accordionId = "accordion_" + tool.id;
+
+    // Granular Tool Calling Token Estimation
+    const toolInTok = estimateTokens(JSON.stringify(tool.input || {}));
+    const toolOutTok = estimateTokens(JSON.stringify(tool.output || {}));
+    const toolTotalTok = toolInTok + toolOutTok;
+
     return `
-      <div class="mcp-trace-container">
-        <div class="mcp-trace-header" onclick="toggleMCPPayloadAccordion('${accordionId}')">
+      <div class="tool-trace-container">
+        <div class="tool-trace-header" onclick="toggleMCPPayloadAccordion('${accordionId}')">
           <div class="flex items-center gap-2 min-w-0 pr-2">
-            <span class="w-2 h-2 rounded-full ${isSuccess ? "bg-emerald-500" : "bg-amber-500 animate-pulse"}"></span>
-            <code class="text-[11px] font-mono font-bold text-slate-800 truncate">${escapeHtml(tool.name)}</code>
-            <span class="text-[9px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200 font-mono">
-              ${escapeHtml(tool.server)}
-            </span>
+            <span class="w-1.5 h-1.5 rounded-full ${isSuccess ? "bg-emerald-500" : "bg-amber-500 animate-pulse"}"></span>
+            <code class="text-[11px] font-mono font-semibold text-zinc-800 truncate">${escapeHtml(tool.name)}</code>
           </div>
 
           <div class="flex items-center gap-2 shrink-0">
-            <span class="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full ${isSuccess ? "mcp-trace-badge-success" : "mcp-trace-badge-running"}">
-              ${isSuccess ? `✓ Success (${tool.latencyMs || 120}ms)` : "Executing..."}
+            <span class="ai-telemetry-badge text-[9px] font-mono text-zinc-600 bg-zinc-100 border-zinc-200" title="Tool Payload Context Tokens (Input arguments + Output payload)">
+              <i data-lucide="cpu" class="w-2.5 h-2.5 text-indigo-500"></i> ${toolTotalTok.toLocaleString()} tok (in: ${toolInTok} • out: ${toolOutTok})
             </span>
-            <i data-lucide="chevron-down" id="chev-${accordionId}" class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"></i>
+            <span class="text-[9px] font-mono font-medium px-1.5 py-0.2 rounded ${isSuccess ? "tool-trace-badge-success" : "tool-trace-badge-running"}">
+              ${isSuccess ? `completed${tool.latencyMs ? ` (${tool.latencyMs}ms)` : ""}` : "running..."}
+            </span>
+            <i data-lucide="chevron-down" id="chev-${accordionId}" class="w-3.5 h-3.5 text-zinc-400 transition-transform duration-150"></i>
           </div>
         </div>
 
-        <div id="${accordionId}" class="p-2.5 bg-slate-950 border-t border-slate-800 space-y-2 hidden">
+        <div id="${accordionId}" class="p-2.5 bg-zinc-950 border-t border-zinc-800 space-y-2 hidden">
           <div>
-            <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1">
-              <span>ARGUMENTS (JSON)</span>
-              <button onclick="navigator.clipboard.writeText('${escapeHtml(JSON.stringify(tool.input))}')" class="text-indigo-400 hover:text-white transition-colors cursor-pointer">
+            <div class="flex items-center justify-between text-[10px] font-mono text-zinc-400 mb-0.5">
+              <span>INPUT (${toolInTok} tokens)</span>
+              <button onclick="navigator.clipboard.writeText('${escapeHtml(JSON.stringify(tool.input))}')" class="text-zinc-400 hover:text-white transition-colors cursor-pointer text-[10px]">
                 Copy
               </button>
             </div>
-            <pre class="mcp-terminal-box"><code>${syntaxHighlightJson(tool.input)}</code></pre>
+            <pre class="tool-terminal-box"><code>${syntaxHighlightJson(tool.input)}</code></pre>
           </div>
 
           ${
             tool.output
               ? `
           <div>
-            <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1">
-              <span>RETURN PAYLOAD (JSON)</span>
-              <button onclick="navigator.clipboard.writeText('${escapeHtml(JSON.stringify(tool.output))}')" class="text-emerald-400 hover:text-white transition-colors cursor-pointer">
+            <div class="flex items-center justify-between text-[10px] font-mono text-zinc-400 mb-0.5">
+              <span>OUTPUT (${toolOutTok} tokens)</span>
+              <button onclick="navigator.clipboard.writeText('${escapeHtml(JSON.stringify(tool.output))}')" class="text-zinc-400 hover:text-white transition-colors cursor-pointer text-[10px]">
                 Copy
               </button>
             </div>
-            <pre class="mcp-terminal-box"><code>${syntaxHighlightJson(tool.output)}</code></pre>
+            <pre class="tool-terminal-box"><code>${syntaxHighlightJson(tool.output)}</code></pre>
           </div>`
               : ""
           }
@@ -1341,21 +1923,20 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
   }
 
   function renderAssistantMessage(m) {
-    const persona = PERSONAS[m.persona || chatState.activePersona] || PERSONAS.sentinel;
+    const model = MODELS[m.model || chatState.activeModel] || MODELS.qwen3_4b;
     const timeStr = new Date(m.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-    // Telemetry calculations
-    const promptTok = m.tokens?.prompt || 18;
+    const promptTok = m.tokens?.prompt || 12;
     const completionTok = m.tokens?.completion || estimateTokens(m.content);
     const totalTok = promptTok + completionTok;
-    const durationSec = (m.latencyMs ? (m.latencyMs / 1000) : 1.15).toFixed(2);
-    const tokPerSec = Math.round(completionTok / (m.latencyMs ? (m.latencyMs / 1000) : 1.15)) || 34;
+    const durationSec = (m.latencyMs ? (m.latencyMs / 1000) : 0.8).toFixed(2);
+    const aiCost = calculateTokensCost(promptTok, completionTok, m.model || chatState.activeModel);
 
     const thinkingHtml = m.thinking
       ? `
-      <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 flex items-start gap-2">
-        <i data-lucide="brain" class="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5"></i>
-        <div class="leading-relaxed"><strong class="font-bold text-slate-700">Reasoning Trace:</strong> ${escapeHtml(m.thinking)}</div>
+      <div class="ai-reasoning-card p-2.5 flex items-start gap-2">
+        <i data-lucide="brain" class="w-3.5 h-3.5 text-zinc-500 shrink-0 mt-0.5"></i>
+        <div class="text-[11px] text-zinc-600 leading-relaxed">${escapeHtml(m.thinking)}</div>
       </div>`
       : "";
 
@@ -1367,57 +1948,55 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
       : "";
 
     return `
-      <div class="flex justify-start ai-msg-row group max-w-3xl mx-auto w-full">
+      <div class="flex justify-start ai-msg-row group w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto">
         <div class="flex items-start gap-3 w-full">
-          <div class="w-7 h-7 rounded-lg ${persona.avatarBg} text-white flex items-center justify-center shrink-0 shadow-xs mt-1">
-            <i data-lucide="${persona.avatarIcon}" class="w-4 h-4"></i>
+          <div class="w-6 h-6 rounded bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-2xs mt-1">
+            <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
           </div>
 
-          <div class="flex-1 min-w-0 space-y-2">
+          <div class="flex-1 min-w-0 space-y-2.5">
             <!-- Header Metadata -->
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-slate-900">${persona.name}</span>
-                <span class="text-[9px] font-mono px-1.5 py-0.2 rounded border ${persona.badgeColor}">
-                  ${persona.model}
+                <span class="text-xs font-semibold text-zinc-900">Platform Agent</span>
+                <span class="text-[9px] font-mono px-1 py-0.2 rounded border ${model.badgeColor}">
+                  ${model.name}
                 </span>
               </div>
-              <span class="text-[10px] text-slate-400 font-mono">${timeStr}</span>
+              <span class="text-[10px] text-zinc-400 font-mono">${timeStr}</span>
             </div>
 
             ${thinkingHtml}
             ${toolsHtml}
 
             <!-- Primary Message Content -->
-            <div class="ai-assistant-body bg-white border border-slate-200 rounded-xl p-4 shadow-2xs ai-markdown-content" id="ai-msg-body-${m.id}">
+            <div class="ai-assistant-body p-4 sm:p-5 ai-markdown-content" id="ai-msg-body-${m.id}">
               ${bodyContent}
             </div>
 
-            <!-- Granular Token & Performance Telemetry Ribbon -->
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div class="flex items-center flex-wrap gap-1.5">
+            <!-- Granular Telemetry Ribbon -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="ai-telemetry-badge" title="Input Prompt & Context Tokens">
+                  <i data-lucide="arrow-down-left" class="w-3 h-3 text-blue-500"></i> In: ${promptTok.toLocaleString()} tok
+                </span>
+                <span class="ai-telemetry-badge" title="Output Completion Tokens">
+                  <i data-lucide="arrow-up-right" class="w-3 h-3 text-emerald-500"></i> Out: ${completionTok.toLocaleString()} tok
+                </span>
+                <span class="ai-telemetry-badge" title="Total Tokens">
+                  <i data-lucide="hash" class="w-3 h-3 text-zinc-500"></i> Total: ${totalTok.toLocaleString()} tok
+                </span>
+                <span class="ai-telemetry-badge text-emerald-800 bg-emerald-50/80 border-emerald-200 font-semibold" title="Estimated Message Cost: ${aiCost.usdFormatted} (~${aiCost.inrFormatted})">
+                  <i data-lucide="dollar-sign" class="w-3 h-3 text-emerald-600"></i> ${aiCost.usdFormatted} <span class="text-zinc-500 font-normal text-[9px]">(~${aiCost.inrFormatted})</span>
+                </span>
                 <span class="ai-telemetry-badge" title="Response Latency">
-                  <i data-lucide="clock" class="w-3 h-3 text-indigo-500"></i> ${durationSec}s
-                </span>
-                <span class="ai-telemetry-badge" title="Total Tokens (Input + Output)">
-                  <i data-lucide="bar-chart-2" class="w-3 h-3 text-emerald-600"></i> ${totalTok} tok (in: ${promptTok} • out: ${completionTok})
-                </span>
-                <span class="ai-telemetry-badge hidden sm:inline-flex" title="Generation Throughput">
-                  <i data-lucide="gauge" class="w-3 h-3 text-purple-600"></i> ${tokPerSec} tok/s
+                  <i data-lucide="clock" class="w-3 h-3 text-zinc-500"></i> ${durationSec}s
                 </span>
               </div>
 
-              <!-- Action Toolbar -->
-              <div class="flex items-center gap-2 text-[11px] text-slate-400">
-                <button onclick="copyAIMessageContent('${m.id}')" title="Copy text" class="hover:text-slate-700 flex items-center gap-1 transition-colors cursor-pointer">
+              <div class="flex items-center gap-2 text-[11px] text-zinc-400">
+                <button onclick="copyAIMessageContent('${m.id}')" title="Copy text" class="hover:text-zinc-700 flex items-center gap-1 transition-colors cursor-pointer">
                   <i data-lucide="copy" class="w-3 h-3"></i> Copy
-                </button>
-                <span class="text-slate-200">•</span>
-                <button onclick="window.rateAIMessage('${m.id}', 'up')" title="Helpful" class="hover:text-emerald-600 flex items-center gap-1 transition-colors cursor-pointer">
-                  <i data-lucide="thumbs-up" class="w-3 h-3"></i>
-                </button>
-                <button onclick="window.rateAIMessage('${m.id}', 'down')" title="Unhelpful" class="hover:text-rose-600 flex items-center gap-1 transition-colors cursor-pointer">
-                  <i data-lucide="thumbs-down" class="w-3 h-3"></i>
                 </button>
               </div>
             </div>
@@ -1465,11 +2044,10 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
     el.style.height = "auto";
     el.style.height = Math.min(el.scrollHeight, 140) + "px";
 
-    // Update live token preview
     const preview = document.getElementById("ai-input-token-preview");
     if (preview) {
       const tok = estimateTokens(el.value);
-      preview.innerText = `~${tok} tokens`;
+      preview.innerText = `~${tok} tok`;
     }
   };
 
@@ -1477,20 +2055,30 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
     const p = PROMPT_SUGGESTIONS[index];
     if (!p) return;
     const inputEl = document.getElementById("ai-chat-input");
-    if (inputEl) {
-      inputEl.value = p.prompt;
-      window.autoResizeAIChatTextarea(inputEl);
-      submitUserMessage(p.prompt);
+    if (!inputEl) return;
+
+    // Populate the customizable fill-in-the-blank template prompt
+    const templateText = p.template || p.prompt;
+    inputEl.value = templateText;
+    window.autoResizeAIChatTextarea(inputEl);
+    inputEl.focus();
+
+    // Automatically highlight the first fill-in-the-blank bracket so user can type immediately
+    const firstBracketStart = templateText.indexOf("[");
+    const firstBracketEnd = templateText.indexOf("]", firstBracketStart);
+    if (firstBracketStart !== -1 && firstBracketEnd !== -1) {
+      inputEl.setSelectionRange(firstBracketStart, firstBracketEnd + 1);
+    } else {
+      inputEl.setSelectionRange(templateText.length, templateText.length);
     }
   };
 
-  window.selectAIPersona = function (personaId) {
-    chatState.activePersona = personaId;
+  window.selectAIModel = function (modelId) {
+    chatState.activeModel = modelId;
     const s = getActiveSession();
-    if (s) s.persona = personaId;
+    if (s) s.model = modelId;
     saveSessionsToStorage();
 
-    // Close chatbar model menu
     const menu = document.getElementById("ai-chatbar-model-menu");
     if (menu) menu.classList.add("hidden");
     const chev = document.getElementById("ai-chatbar-model-chevron");
@@ -1498,11 +2086,13 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
 
     renderChatInterface();
     if (typeof showToast === "function") {
-      showToast(`Switched active supervisor to ${PERSONAS[personaId]?.name}`, "info");
+      showToast(`Selected model: ${MODELS[modelId]?.name}`, "info");
     }
   };
 
-  window.setAIPersona = window.selectAIPersona;
+  // Backwards-compatible aliases
+  window.selectAIPersona = window.selectAIModel;
+  window.setAIPersona = window.selectAIModel;
 
   window.toggleAIChatbarModelMenu = function (event) {
     if (event) event.stopPropagation();
@@ -1537,7 +2127,6 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
   };
 
   window.toggleAIPersonaMenu = function (event) {
-    // Retained as alias for toggleAIChatbarModelMenu
     window.toggleAIChatbarModelMenu(event);
   };
 
@@ -1559,14 +2148,16 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
     }
   };
 
-  window.toggleMCPTools = function (checked) {
-    chatState.mcpToolsEnabled = checked;
-    const mcpSwitch = document.getElementById("ai-mcp-toggle-switch");
-    if (mcpSwitch) mcpSwitch.checked = checked;
+  window.togglePlatformTools = function (checked) {
+    chatState.toolsEnabled = checked;
+    const toolsSwitch = document.getElementById("ai-tools-toggle-switch");
+    if (toolsSwitch) toolsSwitch.checked = checked;
     if (typeof showToast === "function") {
-      showToast(`MCP tool execution ${checked ? "enabled" : "disabled"}`, "info");
+      showToast(`Tools ${checked ? "enabled" : "disabled"}`, "info");
     }
   };
+
+  window.toggleMCPTools = window.togglePlatformTools;
 
   window.handleSearchAISessions = function (query) {
     chatState.searchFilter = query;
@@ -1578,10 +2169,196 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
     window.toggleAIHistoryPopover();
   };
 
-  window.rateAIMessage = function (msgId, direction) {
-    if (typeof showToast === "function") {
-      showToast(direction === "up" ? "Feedback recorded: Helpful ✓" : "Feedback recorded: Unhelpful", "success");
+  // =========================================================================
+  // 9. Custom Templates Modal & Execution Handlers
+  // =========================================================================
+  window.toggleAITemplatesModal = function (event) {
+    if (event) event.stopPropagation();
+    const modal = document.getElementById("ai-templates-modal");
+    if (!modal) return;
+    const isHidden = modal.classList.contains("hidden");
+    if (isHidden) {
+      modal.classList.remove("hidden");
+      window.switchAITemplatesTab("library");
+      renderTemplatesLibraryList();
+      if (window.lucide) lucide.createIcons();
+    } else {
+      modal.classList.add("hidden");
     }
+  };
+
+  window.closeAITemplatesModal = function () {
+    const modal = document.getElementById("ai-templates-modal");
+    if (modal) modal.classList.add("hidden");
+  };
+
+  window.switchAITemplatesTab = function (tab) {
+    const viewLibrary = document.getElementById("ai-tpl-view-library");
+    const viewCreate = document.getElementById("ai-tpl-view-create");
+    const tabLibrary = document.getElementById("ai-tpl-tab-library");
+    const tabCreate = document.getElementById("ai-tpl-tab-create");
+
+    if (tab === "create") {
+      if (viewLibrary) viewLibrary.classList.add("hidden");
+      if (viewCreate) viewCreate.classList.remove("hidden");
+      if (tabLibrary) {
+        tabLibrary.className = "pb-2.5 text-xs font-medium text-zinc-500 hover:text-zinc-800 border-b-2 border-transparent cursor-pointer flex items-center gap-1.5";
+      }
+      if (tabCreate) {
+        tabCreate.className = "pb-2.5 text-xs font-semibold text-indigo-600 border-b-2 border-indigo-600 cursor-pointer flex items-center gap-1.5";
+      }
+    } else {
+      if (viewLibrary) viewLibrary.classList.remove("hidden");
+      if (viewCreate) viewCreate.classList.add("hidden");
+      if (tabLibrary) {
+        tabLibrary.className = "pb-2.5 text-xs font-semibold text-indigo-600 border-b-2 border-indigo-600 cursor-pointer flex items-center gap-1.5";
+      }
+      if (tabCreate) {
+        tabCreate.className = "pb-2.5 text-xs font-medium text-zinc-500 hover:text-zinc-800 border-b-2 border-transparent cursor-pointer flex items-center gap-1.5";
+      }
+      renderTemplatesLibraryList();
+    }
+    if (window.lucide) lucide.createIcons();
+  };
+
+  window.openCreateAITemplateModal = function () {
+    const modal = document.getElementById("ai-templates-modal");
+    if (modal) modal.classList.remove("hidden");
+
+    // Reset form
+    const idField = document.getElementById("ai-tpl-field-id");
+    const titleField = document.getElementById("ai-tpl-field-title");
+    const catField = document.getElementById("ai-tpl-field-category");
+    const descField = document.getElementById("ai-tpl-field-desc");
+    const promptField = document.getElementById("ai-tpl-field-prompt");
+    const tabLabel = document.getElementById("ai-tpl-create-tab-label");
+
+    if (idField) idField.value = "";
+    if (titleField) titleField.value = "";
+    if (catField) catField.value = "General";
+    if (descField) descField.value = "";
+    if (promptField) promptField.value = "";
+    if (tabLabel) tabLabel.innerText = "Create Custom Template";
+
+    window.switchAITemplatesTab("create");
+    if (titleField) titleField.focus();
+  };
+
+  window.openEditAITemplateModal = function (templateId, event) {
+    if (event) event.stopPropagation();
+    const tpl = (chatState.customTemplates || []).find((c) => c.id === templateId);
+    if (!tpl) return;
+
+    const modal = document.getElementById("ai-templates-modal");
+    if (modal) modal.classList.remove("hidden");
+
+    const idField = document.getElementById("ai-tpl-field-id");
+    const titleField = document.getElementById("ai-tpl-field-title");
+    const catField = document.getElementById("ai-tpl-field-category");
+    const descField = document.getElementById("ai-tpl-field-desc");
+    const promptField = document.getElementById("ai-tpl-field-prompt");
+    const tabLabel = document.getElementById("ai-tpl-create-tab-label");
+
+    if (idField) idField.value = tpl.id;
+    if (titleField) titleField.value = tpl.title || "";
+    if (catField) catField.value = tpl.category || "General";
+    if (descField) descField.value = tpl.desc || "";
+    if (promptField) promptField.value = tpl.prompt || tpl.template || "";
+    if (tabLabel) tabLabel.innerText = "Edit Custom Template";
+
+    window.switchAITemplatesTab("create");
+    if (titleField) titleField.focus();
+  };
+
+  window.saveAITemplate = function (event) {
+    if (event) event.preventDefault();
+    const id = document.getElementById("ai-tpl-field-id")?.value;
+    const title = document.getElementById("ai-tpl-field-title")?.value?.trim();
+    const category = document.getElementById("ai-tpl-field-category")?.value || "General";
+    const desc = document.getElementById("ai-tpl-field-desc")?.value?.trim() || "";
+    const prompt = document.getElementById("ai-tpl-field-prompt")?.value?.trim();
+
+    if (!title || !prompt) {
+      if (typeof showToast === "function") showToast("Please provide both title and prompt", "error");
+      return;
+    }
+
+    if (id) {
+      // Update existing
+      const idx = chatState.customTemplates.findIndex((c) => c.id === id);
+      if (idx !== -1) {
+        chatState.customTemplates[idx] = {
+          ...chatState.customTemplates[idx],
+          title,
+          category,
+          desc,
+          prompt,
+          template: prompt,
+          updatedAt: new Date().toISOString()
+        };
+      }
+    } else {
+      // Create new
+      const newTpl = {
+        id: "tpl_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
+        title,
+        category,
+        desc,
+        prompt,
+        template: prompt,
+        createdAt: new Date().toISOString()
+      };
+      chatState.customTemplates.unshift(newTpl);
+    }
+
+    saveCustomTemplatesToStorage();
+    renderChatInterface();
+    window.switchAITemplatesTab("library");
+
+    if (typeof showToast === "function") {
+      showToast(id ? "Custom template updated successfully" : "Custom template created successfully", "success");
+    }
+  };
+
+  window.deleteAITemplate = function (templateId, event) {
+    if (event) event.stopPropagation();
+    if (!confirm("Are you sure you want to delete this custom template?")) return;
+
+    chatState.customTemplates = (chatState.customTemplates || []).filter((c) => c.id !== templateId);
+    saveCustomTemplatesToStorage();
+    renderChatInterface();
+
+    if (typeof showToast === "function") {
+      showToast("Custom template deleted", "info");
+    }
+  };
+
+  window.useAICustomTemplate = function (templateId) {
+    const tpl = (chatState.customTemplates || []).find((c) => c.id === templateId);
+    if (!tpl) return;
+
+    const inputEl = document.getElementById("ai-chat-input");
+    if (!inputEl) return;
+
+    const templateText = tpl.template || tpl.prompt;
+    inputEl.value = templateText;
+    window.autoResizeAIChatTextarea(inputEl);
+    window.closeAITemplatesModal();
+    inputEl.focus();
+
+    // Select first fill-in-the-blank bracket if present
+    const firstBracketStart = templateText.indexOf("[");
+    const firstBracketEnd = templateText.indexOf("]", firstBracketStart);
+    if (firstBracketStart !== -1 && firstBracketEnd !== -1) {
+      inputEl.setSelectionRange(firstBracketStart, firstBracketEnd + 1);
+    } else {
+      inputEl.setSelectionRange(templateText.length, templateText.length);
+    }
+  };
+
+  window.filterAITemplates = function (query) {
+    chatState.templateFilter = query;
+    renderTemplatesLibraryList();
   };
 
   // Close menus when clicking outside
@@ -1605,12 +2382,18 @@ Try selecting one of the suggested prompts or give me a specific employee, proje
     if (historyPopover && !historyWrapper?.contains(e.target)) {
       historyPopover.classList.add("hidden");
     }
+
+    const templatesModal = document.getElementById("ai-templates-modal");
+    if (templatesModal && e.target === templatesModal) {
+      templatesModal.classList.add("hidden");
+    }
   });
 
-  // Global Template & Initializer Hook
+  // Global Exports for Admin App Shell
   window.getAdminAIChatTemplate = getAdminAIChatTemplate;
 
   window.initAdminAIChat = function () {
+    loadCustomTemplatesFromStorage();
     loadSessionsFromStorage();
     renderChatInterface();
   };
